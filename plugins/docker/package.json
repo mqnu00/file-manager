@@ -1,0 +1,73 @@
+{
+  "name": "@mqn00/file-manager-plugin-docker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "File Manager Docker 管理插件：只读可视化容器、镜像、网络、挂载卷与 Docker 守护进程信息",
+  "main": "dist/backend.js",
+  "exports": {
+    ".": "./dist/backend.js",
+    "./frontend": "./dist/frontend.js"
+  },
+  "files": [
+    "dist/",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.frontend.json --noEmit",
+    "build:backend": "tsc -p tsconfig.json",
+    "build:frontend": "node build.mjs",
+    "build": "npm run typecheck && npm run build:backend && npm run build:frontend",
+    "test": "node --test test/backend.test.mjs test/page.test.mjs",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "@mqn00/file-manager": "^3.0.0"
+  },
+  "devDependencies": {
+    "@mqn00/file-manager": "file:../../backend",
+    "@types/node": "^22.0.0",
+    "element-plus": "^2.14.9",
+    "esbuild": "^0.28.1",
+    "express": "^4.19.2",
+    "jsdom": "^31.0.1",
+    "typescript": "^5.9.0",
+    "vue": "^3.5.0"
+  },
+  "fileManagerPlugin": {
+    "minHostVersion": "^3.0.0",
+    "frontendPage": "/plugin/docker",
+    "config": {
+      "refreshInterval": {
+        "type": "number",
+        "default": 10,
+        "description": "页面自动刷新间隔（秒），0 表示关闭自动刷新"
+      },
+      "logsTail": {
+        "type": "number",
+        "default": 200,
+        "description": "容器详情中日志默认尾部行数（1-1000）"
+      },
+      "showStats": {
+        "type": "boolean",
+        "default": true,
+        "description": "容器列表是否默认采集 CPU/内存实时占用（docker stats）"
+      }
+    }
+  },
+  "keywords": [
+    "file-manager",
+    "file-manager-plugin",
+    "docker",
+    "container"
+  ],
+  "author": "mqn00",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mqnu00/file-manager.git",
+    "directory": "plugins/docker"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

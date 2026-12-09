@@ -694,6 +694,119 @@
 
 ---
 
+## Docker 管理（docker 插件）
+
+> 容器 / 镜像 / 网络 / 数据卷的只读可视化能力由独立插件 `@mqn00/file-manager-plugin-docker`（短名 `docker`）提供。
+> 插件前端注册 `/plugin/docker` 页面路由与顶栏导航入口（主应用 `__fm_nav_actions` 挂载点）；
+> 后端接口挂在 `/api/plugin/docker` 下，需登录访问。
+>
+> **只读约定**：该插件只注册 GET 路由，不提供启停、删除、拉取镜像、进入容器等写操作。
+
+所有接口在 Docker 不可用（CLI 缺失 / daemon 未运行 / 无 socket 权限）时统一返回 HTTP 200 + `{ "available": false, "error": "…" }`；
+参数非法返回 400，未登录返回 401。数据来自本机 `docker` CLI（`execFile`，不经 shell）。
+
+### 1. 读取插件配置
+
+- **接口**: `GET /api/plugin/docker/settings`
+- **响应示例**:
+  ```json
+  { "available": true, "settings": { "refreshInterval": 10, "logsTail": 200, "showStats": true } }
+  ```
+
+### 2. 探活
+
+- **接口**: `GET /api/plugin/docker/health`
+- **响应示例**:
+  ```json
+  {
+    "available": true,
+    "version": { "version": "27.0.3", "apiVersion": "1.46", "os": "linux", "arch": "amd64", "kernelVersion": "6.8.0-149-generic" },
+    "elapsedMs": 89
+  }
+  ```
+
+### 3. 概览
+
+- **接口**: `GET /api/plugin/docker/overview`
+- **响应示例**（节选）:
+  ```json
+  {
+    "available": true,
+    "version": { "version": "27.0.3", "apiVersion": "1.46", "goVersion": "go1.21.11", "os": "linux", "arch": "amd64" },
+    "info": { "serverVersion": "27.0.3", "operatingSystem": "Ubuntu 22.04.5 LTS", "cpus": 4, "memTotalHuman": "7.2 GB", "storageDriver": "overlay2", "swarm": { "state": "inactive" } },
+    "counts": { "containers": 35, "running": 25, "paused": 0, "stopped": 10, "images": 81, "networks": 19, "volumes": 10 },
+    "disk": { "items": [{ "label": "镜像", "count": 79, "active": 31, "sizeHuman": "22.4 GB", "reclaimableHuman": "13.3 GB" }], "totalSizeHuman": "33.2 GB" },
+    "elapsedMs": 962
+  }
+  ```
+
+### 4. 容器列表
+
+- **接口**: `GET /api/plugin/docker/containers?stats=1`
+- **参数**: `stats`（可选，`1`/`0`）是否附带 `docker stats` 单次采样；省略时取插件配置 `showStats`
+- **响应示例**（节选）:
+  ```json
+  {
+    "available": true,
+    "statsRequested": true,
+    "containers": [{
+      "id": "c7ee386e46b7…", "shortId": "c7ee386e46b7", "name": "napcat",
+      "image": "napcat-local:latest", "state": "running", "status": "运行中 2 小时 47 分钟 (healthy)",
+      "health": "healthy", "restartCount": 0, "exitCode": 0,
+      "ports": [{ "privatePort": 6099, "publicPort": 6099, "type": "tcp", "hostIp": "0.0.0.0" }],
+      "networks": [{ "name": "napcat_default", "ipAddress": "172.18.0.2" }],
+      "mounts": [{ "type": "volume", "name": "napcat_data", "destination": "/app/data", "rw": true }],
+      "composeProject": "napcat", "composeService": "napcat",
+      "stats": { "cpuPercent": 1.7, "memUsage": 222298112, "memPercent": 2.9, "pids": 104 }
+    }],
+    "elapsedMs": 3021
+  }
+  ```
+
+### 5. 容器详情
+
+- **接口**: `GET /api/plugin/docker/containers/:id`
+- **说明**: 在列表字段基础上补充 `hostname` / `user` / `workingDir` / `entrypoint` / `cmd` / `env` / `restartPolicy` / `networkMode` / `privileged` / `startedAt` / `finishedAt` / `pid` / `logPath` / `limits` / `healthLog`
+
+### 6. 容器日志
+
+- **接口**: `GET /api/plugin/docker/containers/:id/logs?tail=200`
+- **参数**: `tail`（可选，1–1000，默认取插件配置 `logsTail`），stdout 与 stderr 按时序合并
+- **响应示例**:
+  ```json
+  { "available": true, "id": "quark-helper", "tail": 200, "logs": "2026-12-08 16:05:03,927 INFO …", "truncated": false }
+  ```
+
+### 7. 镜像列表
+
+- **接口**: `GET /api/plugin/docker/images`
+- **说明**: `containers` 字段为**实际使用该镜像的容器数**（按容器反查，`docker images` 自身不提供）；默认顺序对齐 `docker images`（命名镜像按仓库名、悬空镜像置后）
+
+### 8. 镜像详情
+
+- **接口**: `GET /api/plugin/docker/images/:id`
+- **说明**: 返回 `repoTags` / `repoDigests` / `architecture` / `os` / `entrypoint` / `cmd` / `env` / `exposedPorts` / `labels` / `layers` / `usedBy`
+
+### 9. 网络列表
+
+- **接口**: `GET /api/plugin/docker/networks`
+- **说明**: 每项含 `driver` / `scope` / `subnets[]` / `containers[]`（已连接容器的 IPv4 / IPv6 / MAC）/ `labels` / `options`
+
+### 10. 数据卷列表
+
+- **接口**: `GET /api/plugin/docker/volumes`
+- **说明**: 每项含 `driver` / `scope` / `mountpoint` / `size`（来自 `docker system df -v`）/ `links` / `containers[]`（使用该卷的容器与容器内路径）/ `anonymous`
+
+### 错误响应
+
+| 场景 | 状态码 | 响应 |
+| --- | --- | --- |
+| Docker 不可用 | 200 | `{ "available": false, "error": "无法连接 Docker 守护进程，请确认 dockerd 正在运行…" }` |
+| 非法容器/镜像 ID | 400 | `{ "error": "非法的容器标识：-rf" }` |
+| 未登录 / 令牌过期 | 401 | `{ "error": "未提供认证令牌" }` |
+
+---
+
 ## 日志接口
 
 所有日志接口均需认证。日志按天存储在 `logs/YYYY-MM-DD.log` 文件中。

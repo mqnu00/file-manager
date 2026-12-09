@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": [
+    "src/frontend.ts",
+    "src/page.ts",
+    "src/ui.ts",
+    "src/icons.ts",
+    "src/style.ts",
+    "src/types.ts",
+    "src/api.ts",
+    "src/context.ts",
+    "src/views/**/*.ts"
+  ]
+}
