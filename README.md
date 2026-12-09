@@ -111,6 +111,7 @@ plugins:
 | ------------------------------------------------------------------------------------------------ | -------------------- |
 | [file-manager-plugin-smb](https://www.npmjs.com/package/file-manager-plugin-smb)                 | Samba 局域网文件共享 |
 | [hatsune-miku-theme](./plugins/hatsune-miku-theme)                                                | 初音未来青绿霓虹主题（npm 包 `@mqn00/file-manager-plugin-hatsune-miku-theme`） |
+| [docker](./plugins/docker)                                                                       | Docker 容器 / 镜像 / 网络 / 数据卷的只读管理页面（npm 包 `@mqn00/file-manager-plugin-docker`） |
 
 ### 使用插件
 

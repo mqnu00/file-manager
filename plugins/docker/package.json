@@ -1,7 +1,6 @@
 {
   "name": "@mqn00/file-manager-plugin-docker",
   "version": "0.1.0",
-  "private": true,
   "description": "File Manager Docker 管理插件：只读可视化容器、镜像、网络、挂载卷与 Docker 守护进程信息",
   "main": "dist/backend.js",
   "exports": {
