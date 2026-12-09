@@ -17,7 +17,9 @@
     "build:frontend": "node build.mjs",
     "build": "npm run typecheck && npm run build:backend && npm run build:frontend",
     "test": "node --test test/backend.test.mjs test/page.test.mjs",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "prepublishOnly": "npm run build",
+    "publish:npm": "node scripts/publish.mjs"
   },
   "peerDependencies": {
     "@mqn00/file-manager": "^3.0.0"

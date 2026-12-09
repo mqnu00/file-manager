@@ -5,11 +5,11 @@
 > **只读插件**：本插件不提供任何启停、删除、重启、进入容器、拉取镜像的入口，后端也不注册任何
 > `POST/PUT/PATCH/DELETE` 路由。它只做采集与展示。
 
-![概览](docs/overview.png)
+![概览](https://raw.githubusercontent.com/mqnu00/file-manager/master/plugins/docker/docs/overview.png)
 
-![容器列表](docs/containers.png)
+![容器列表](https://raw.githubusercontent.com/mqnu00/file-manager/master/plugins/docker/docs/containers.png)
 
-![容器详情](docs/container-detail.png)
+![容器详情](https://raw.githubusercontent.com/mqnu00/file-manager/master/plugins/docker/docs/container-detail.png)
 
 ## 功能
 
@@ -175,7 +175,7 @@ plugins/docker
 
 ## 加载态示意
 
-![首次加载骨架屏](docs/loading.png)
+![首次加载骨架屏](https://raw.githubusercontent.com/mqnu00/file-manager/master/plugins/docker/docs/loading.png)
 
 ## License
 

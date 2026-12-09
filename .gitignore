@@ -21,6 +21,8 @@ frontend/coverage/
 .env
 .env.local
 .env.*.local
+# npm 发布凭据（内含 token，不提交）
+.npmrc
 backend/config.yml
 
 # 日志
