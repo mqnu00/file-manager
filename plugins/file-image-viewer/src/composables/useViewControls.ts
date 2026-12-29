@@ -1,8 +1,10 @@
 /**
- * 视图控制：缩放 / 旋转 / 平移 / 适应窗口 / 滚轮 / 拖拽 / transform。
+ * 视图控制：缩放 / 旋转 / 平移 / 适应窗口 / 滚轮 / 拖拽 / transform / 移动端触摸平移。
  *
  * 管理舞台（stage）上的交互与视图状态，并通过 setupStageRef 绑定舞台元素事件、
  * onImgLoad 计算适配比例；document 级 mousemove/mouseup 在挂载/卸载时维护。
+ * 舞台尺寸变化（窗口缩放、移动端旋转、浏览器工具栏收起）时重算适应比例：
+ * 处于适应状态则跟随更新缩放，用户已手动缩放时只更新基准比例、不打断当前视图。
  */
 
 import type { FrontendPluginContext } from '@mqn00/file-manager/plugin/frontend'
@@ -26,9 +28,17 @@ export function useViewControls(ctx: FrontendPluginContext) {
   let dragOriginOffsetX = 0
   let dragOriginOffsetY = 0
 
-  // 舞台元素（setupStageRef 绑定）
-  let stageBound = false
+  // 单指平移状态（移动端放大后）
+  let touchPanning = false
+  let touchId: number | null = null
+  let touchStartX = 0
+  let touchStartY = 0
+  let touchOriginOffsetX = 0
+  let touchOriginOffsetY = 0
+
+  // 舞台元素（setupStageRef 绑定）与尺寸监听
   let stageEl: HTMLElement | null = null
+  let resizeObserver: ResizeObserver | null = null
 
   /** 重置视图（路径切换/初始加载时调用） */
   const reset = () => {
@@ -39,6 +49,9 @@ export function useViewControls(ctx: FrontendPluginContext) {
     fitScale.value = 100
     naturalW.value = 0
     naturalH.value = 0
+    dragging = false
+    touchPanning = false
+    touchId = null
   }
 
   const applyZoom = (delta: number) => {
@@ -46,12 +59,7 @@ export function useViewControls(ctx: FrontendPluginContext) {
   }
 
   /** 以鼠标位置为中心缩放 */
-  const zoomAtPoint = (
-    delta: number,
-    clientX: number,
-    clientY: number,
-    stage: HTMLElement
-  ) => {
+  const zoomAtPoint = (delta: number, clientX: number, clientY: number, stage: HTMLElement) => {
     const rect = stage.getBoundingClientRect()
     const mouseX = clientX - rect.left
     const mouseY = clientY - rect.top
@@ -89,17 +97,122 @@ export function useViewControls(ctx: FrontendPluginContext) {
     zoomAtPoint(delta, e.clientX, e.clientY, stage)
   }
 
-  /** 稳定的 ref 回调，挂载时绑定事件，卸载时重置标记 */
-  const setupStageRef = (el: any) => {
-    stageEl = el
-    if (el) {
-      if (!stageBound) {
-        el.addEventListener('mousedown', onMouseDown)
-        el.addEventListener('wheel', handleWheel, { passive: false })
+  /** 舞台内容区（扣除 padding 与边框）的可用尺寸 */
+  const getContentSize = (el: HTMLElement) => {
+    let padX = 24
+    let padY = 24
+    let borderX = 0
+    let borderY = 0
+    try {
+      const cs = window.getComputedStyle(el)
+      padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0)
+      padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
+      borderX = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0)
+      borderY = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0)
+    } catch {
+      /* 取不到样式时退回默认 12px padding */
+    }
+    return {
+      width: el.clientWidth - padX - borderX,
+      height: el.clientHeight - padY - borderY,
+    }
+  }
+
+  /** 按当前舞台尺寸计算适配比例（百分比）；无法计算返回 null */
+  const computeFitPercent = (): number | null => {
+    if (!stageEl || naturalW.value <= 0 || naturalH.value <= 0) return null
+    const { width, height } = getContentSize(stageEl)
+    if (width <= 0 || height <= 0) return null
+    const ratio = Math.min(width / naturalW.value, height / naturalH.value)
+    if (!Number.isFinite(ratio) || ratio <= 0) return null
+    return Math.max(1, Math.round(ratio * 100))
+  }
+
+  /** 舞台尺寸变化：重算适应比例；原本处于适应状态则同步缩放，手动缩放时不打断 */
+  const recalcFit = () => {
+    if (!stageEl || naturalW.value <= 0 || naturalH.value <= 0) return
+    const wasFit = isFitActive()
+    const next = computeFitPercent()
+    if (next === null) return
+    fitScale.value = next
+    if (wasFit) {
+      scale.value = next / 100
+      offsetX.value = 0
+      offsetY.value = 0
+    }
+  }
+
+  /** 单指触摸平移：仅非适应状态（已放大/缩小）生效，适应状态留给滑动翻页 */
+  const onTouchStart = (e: TouchEvent) => {
+    if (e.touches.length !== 1 || isFitActive()) {
+      touchPanning = false
+      touchId = null
+      return
+    }
+    const t = e.touches[0]
+    touchPanning = true
+    touchId = t.identifier
+    touchStartX = t.clientX
+    touchStartY = t.clientY
+    touchOriginOffsetX = offsetX.value
+    touchOriginOffsetY = offsetY.value
+  }
+
+  const onTouchMove = (e: TouchEvent) => {
+    if (!touchPanning) return
+    if (e.touches.length !== 1) {
+      touchPanning = false
+      touchId = null
+      return
+    }
+    const t = e.touches[0]
+    if (t.identifier !== touchId) return
+    e.preventDefault()
+    offsetX.value = touchOriginOffsetX + (t.clientX - touchStartX)
+    offsetY.value = touchOriginOffsetY + (t.clientY - touchStartY)
+  }
+
+  const onTouchEnd = (e: TouchEvent) => {
+    if (!touchPanning) return
+    const stillTracking =
+      touchId !== null &&
+      Array.prototype.some.call(e.touches, (t: Touch) => t.identifier === touchId)
+    if (!stillTracking) {
+      touchPanning = false
+      touchId = null
+    }
+  }
+
+  /** 绑定舞台元素与事件；元素变化/卸载时解绑 */
+  const setupStageRef = (el: unknown) => {
+    const next = (el as HTMLElement | null) || null
+    if (next === stageEl) return
+
+    if (stageEl) {
+      stageEl.removeEventListener('mousedown', onMouseDown)
+      stageEl.removeEventListener('wheel', handleWheel)
+      stageEl.removeEventListener('touchstart', onTouchStart)
+      stageEl.removeEventListener('touchmove', onTouchMove)
+      stageEl.removeEventListener('touchend', onTouchEnd)
+      stageEl.removeEventListener('touchcancel', onTouchEnd)
+      if (resizeObserver) resizeObserver.unobserve(stageEl)
+    }
+
+    stageEl = next
+
+    if (next) {
+      next.addEventListener('mousedown', onMouseDown)
+      next.addEventListener('wheel', handleWheel, { passive: false })
+      next.addEventListener('touchstart', onTouchStart, { passive: true })
+      next.addEventListener('touchmove', onTouchMove, { passive: false })
+      next.addEventListener('touchend', onTouchEnd)
+      next.addEventListener('touchcancel', onTouchEnd)
+      if (typeof ResizeObserver !== 'undefined') {
+        if (!resizeObserver) {
+          resizeObserver = new ResizeObserver(() => recalcFit())
+        }
+        resizeObserver.observe(next)
       }
-      stageBound = true
-    } else {
-      stageBound = false
     }
   }
 
@@ -109,11 +222,10 @@ export function useViewControls(ctx: FrontendPluginContext) {
     if (img.naturalWidth <= 0 || !stageEl) return
     naturalW.value = img.naturalWidth
     naturalH.value = img.naturalHeight
-    const contentW = stageEl.clientWidth - 24 // 减去 12px padding * 2
-    const contentH = stageEl.clientHeight - 24
-    const f = Math.min(contentW / img.naturalWidth, contentH / img.naturalHeight)
-    fitScale.value = Math.round(f * 100)
-    scale.value = fitScale.value / 100
+    const next = computeFitPercent()
+    if (next === null) return
+    fitScale.value = next
+    scale.value = next / 100
     offsetX.value = 0
     offsetY.value = 0
   }
@@ -141,10 +253,25 @@ export function useViewControls(ctx: FrontendPluginContext) {
   onMounted(() => {
     document.addEventListener('mousemove', onMouseMove)
     document.addEventListener('mouseup', onMouseUp)
+    window.addEventListener('resize', recalcFit)
   })
   onBeforeUnmount(() => {
     document.removeEventListener('mousemove', onMouseMove)
     document.removeEventListener('mouseup', onMouseUp)
+    window.removeEventListener('resize', recalcFit)
+    if (resizeObserver) {
+      resizeObserver.disconnect()
+      resizeObserver = null
+    }
+    if (stageEl) {
+      stageEl.removeEventListener('mousedown', onMouseDown)
+      stageEl.removeEventListener('wheel', handleWheel)
+      stageEl.removeEventListener('touchstart', onTouchStart)
+      stageEl.removeEventListener('touchmove', onTouchMove)
+      stageEl.removeEventListener('touchend', onTouchEnd)
+      stageEl.removeEventListener('touchcancel', onTouchEnd)
+      stageEl = null
+    }
   })
 
   const getTransformStyle = () => {

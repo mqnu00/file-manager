@@ -28,7 +28,7 @@ export function renderViewer(ctx: FrontendPluginContext, vm: ViewerVM) {
   const toolbar = h('div', { class: 'fiv-bar' }, [
     h(
       ElTag,
-      { size: 'small', type: 'info' },
+      { size: 'small', type: 'info', class: 'fiv-tag-name' },
       () => `${vm.file.name.toUpperCase()} · ${fmtSize()}`
     ),
     metaText() ? h('span', { class: 'fiv-meta' }, metaText()) : null,
@@ -40,7 +40,7 @@ export function renderViewer(ctx: FrontendPluginContext, vm: ViewerVM) {
     ),
     h(
       ElTag,
-      { size: 'small', type: 'info' },
+      { size: 'small', type: 'info', class: 'fiv-tag-count' },
       () => `${vm.nav.images.value.length ? vm.nav.currentIndex.value + 1 : 0} / ${vm.nav.images.value.length}`
     ),
     h(
@@ -118,6 +118,8 @@ export function renderViewer(ctx: FrontendPluginContext, vm: ViewerVM) {
         {
           ref: vm.view.setupStageRef,
           class: 'fiv-stage fiv-stage-draggable',
+          title: '点击图片全屏查看',
+          onPointerdown: vm.lightbox.onStagePointerDown,
         },
         [
           h('img', {

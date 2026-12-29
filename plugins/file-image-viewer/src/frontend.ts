@@ -16,10 +16,12 @@ import { injectStyles } from './styles'
 import { STYLE_ID } from './constants'
 import type { ViewerVM } from './types'
 import { renderViewer } from './render/view'
+import { renderLightbox } from './render/lightbox'
 import { useSource } from './composables/useSource'
 import { useViewControls } from './composables/useViewControls'
 import { useFolderNavigation } from './composables/useFolderNavigation'
 import { useGallery } from './composables/useGallery'
+import { useLightbox } from './composables/useLightbox'
 
 function createImageViewer(ctx: FrontendPluginContext) {
   const { defineComponent, onMounted, onBeforeUnmount, watch } = ctx.Vue
@@ -38,6 +40,11 @@ function createImageViewer(ctx: FrontendPluginContext) {
         images: nav.images,
         currentIndex: nav.currentIndex,
         goTo: nav.goTo,
+      })
+      const lightbox = useLightbox(ctx, {
+        goPrev: nav.goPrev,
+        goNext: nav.goNext,
+        isFitActive: view.isFitActive,
       })
 
       // ─── 事件回调（供 render 层绑定） ───
@@ -65,6 +72,7 @@ function createImageViewer(ctx: FrontendPluginContext) {
         source,
         view,
         nav: { images: nav.images, currentIndex: nav.currentIndex, canPrev: nav.canPrev, canNext: nav.canNext },
+        lightbox,
         gallery,
         handlers: {
           goPrev: nav.goPrev,
@@ -78,8 +86,24 @@ function createImageViewer(ctx: FrontendPluginContext) {
       }
 
       // ─── 键盘 ←/→ 切换（忽略修饰键组合，避免与全局快捷键冲突） ───
+      // 全屏查看层内 Esc 退出；输入控件聚焦时不拦截方向键
       const onKeydown = (e: KeyboardEvent) => {
         if (e.metaKey || e.ctrlKey || e.altKey) return
+        if (e.key === 'Escape' && lightbox.open.value) {
+          e.preventDefault()
+          lightbox.closeLightbox()
+          return
+        }
+        const target = e.target as HTMLElement | null
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return
+        }
         if (e.key === 'ArrowLeft') {
           e.preventDefault()
           nav.goPrev()
@@ -106,6 +130,7 @@ function createImageViewer(ctx: FrontendPluginContext) {
 
       return () => [
         renderViewer(ctx, vm),
+        lightbox.open.value ? renderLightbox(ctx, vm) : null,
         gallery.open.value ? gallery.renderDialog() : null,
       ]
     },

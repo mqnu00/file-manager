@@ -46,6 +46,14 @@ export interface ViewerVM {
     canPrev: ComputedLike<boolean>
     canNext: ComputedLike<boolean>
   }
+  /** 全屏查看层（灯箱）与点击/滑动手势 */
+  lightbox: {
+    open: RefLike<boolean>
+    openLightbox(): void
+    closeLightbox(): void
+    onStagePointerDown(e: PointerEvent): void
+    onOverlayPointerDown(e: PointerEvent): void
+  }
   /** 缩略图图库（含自包含的对话框渲染） */
   gallery: {
     open: RefLike<boolean>
