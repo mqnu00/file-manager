@@ -29,6 +29,10 @@
 - 后端：`thumbnailService.test.ts`（扩展名与尺寸归一化、文件夹封面的自然排序/隐藏文件/子目录过滤、生成与磁盘缓存命中、目录封面、空目录/非图片/损坏图片返回 null）、`files.thumbnail.test.ts`（401/400/路径穿越/200 webp 尺寸/文件夹取首图/204 降级）
 - 前端：`FileGrid.test.ts`（渲染、缩略图请求与失败回退、单选/Ctrl/Shift 选中、双击打开、右键选中、broken 行、搜索高亮与 HTML 转义、刷新后清理失效选中）、`highlight.test.ts`；`Toolbar.test.ts` 与 `HomeView.test.ts` 补充布局切换/持久化/非法值回退/网格下删除选中用例
 
+### 🔧 工程改进
+
+- 新增仅手动触发的 GitHub Actions 工作流 `.github/workflows/check-npm-token.yml`：调用 npm registry 的 `/-/whoami` 校验仓库 Secret `NPM_TOKEN` 是否有效（已过期/撤销/无效时 workflow 失败），并在 Actions 任务摘要中输出检查结论
+
 ---
 
 ## v3.0.4 (2026-11-20)

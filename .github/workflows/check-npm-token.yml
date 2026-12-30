@@ -1,0 +1,110 @@
+name: Check npm token
+
+on:
+  # 仅手动触发：在 Actions 页面选择本工作流后点击 Run workflow
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-npm-token:
+    name: Check NPM_TOKEN
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check NPM_TOKEN
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_REGISTRY: https://registry.npmjs.org
+        run: |
+          set -uo pipefail
+
+          if [ -z "${NPM_TOKEN:-}" ]; then
+            echo "::error title=NPM_TOKEN 未配置::请在仓库 Settings → Secrets and variables → Actions 中添加 NPM_TOKEN"
+            {
+              echo "### NPM_TOKEN 检查失败 ❌"
+              echo
+              echo "仓库 Secrets 中没有配置 \`NPM_TOKEN\`。"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          body_file="$(mktemp)"
+          trap 'rm -f "$body_file"' EXIT
+
+          # 用 whoami 端点验证：token 过期、被撤销或无效时 npm registry 返回 401
+          http_status="$(curl --silent --show-error --max-time 20 \
+            --output "$body_file" --write-out '%{http_code}' \
+            --header "Authorization: Bearer ${NPM_TOKEN}" \
+            "${NPM_REGISTRY}/-/whoami")"
+          curl_status=$?
+
+          if [ "$curl_status" -ne 0 ]; then
+            echo "::error title=NPM_TOKEN 检查失败::请求 npm registry 失败（curl 退出码 ${curl_status}）"
+            {
+              echo "### NPM_TOKEN 检查失败 ❌"
+              echo
+              echo "请求 npm registry 失败（curl 退出码 \`${curl_status}\`），请稍后重试。"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          message="$(jq -r '.message // empty' "$body_file" 2>/dev/null || true)"
+          detail=""
+          if [ -n "$message" ]; then
+            detail="（${message}）"
+          fi
+
+          case "$http_status" in
+            200)
+              username="$(jq -r '.username // empty' "$body_file" 2>/dev/null || true)"
+              echo "::notice title=NPM_TOKEN 有效::NPM_TOKEN 未过期（npm 账号：${username:-未知}）"
+              {
+                echo "### NPM_TOKEN 检查通过 ✅"
+                echo
+                echo "- 状态：**有效（未过期）**"
+                echo "- npm 账号：\`${username:-未知}\`"
+              } >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            401)
+              echo "::error title=NPM_TOKEN 已过期或失效::npm registry 返回 401${detail}。请重新生成 Token 并更新仓库 Secret NPM_TOKEN"
+              {
+                echo "### NPM_TOKEN 检查失败 ❌"
+                echo
+                echo "- 状态：**已过期或已失效**"
+                echo "- npm registry 返回：\`401\`"
+                if [ -n "$message" ]; then
+                  echo "- 详情：\`${message}\`"
+                fi
+                echo
+                echo "请到 npmjs.com 重新生成 Granular Access Token，并在仓库 Settings → Secrets and variables → Actions 中更新 \`NPM_TOKEN\`。"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+              ;;
+            403)
+              echo "::error title=NPM_TOKEN 校验被拒绝::npm registry 返回 403${detail}，Token 可能已撤销、账号受限或无相应权限"
+              {
+                echo "### NPM_TOKEN 检查失败 ❌"
+                echo
+                echo "- 状态：**校验被拒绝**"
+                echo "- npm registry 返回：\`403\`"
+                if [ -n "$message" ]; then
+                  echo "- 详情：\`${message}\`"
+                fi
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+              ;;
+            *)
+              echo "::error title=NPM_TOKEN 检查失败::npm registry 返回 HTTP ${http_status}${detail}"
+              {
+                echo "### NPM_TOKEN 检查失败 ❌"
+                echo
+                echo "- npm registry 返回：\`${http_status}\`"
+                if [ -n "$message" ]; then
+                  echo "- 详情：\`${message}\`"
+                fi
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+              ;;
+          esac
