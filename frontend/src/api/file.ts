@@ -18,6 +18,13 @@ export const getFolders = (path: string = ''): Promise<FileItem[]> => {
     .then((res) => res.data.files.filter((f: FileItem) => f.isDirectory))
 }
 
+// 获取缩略图（图片文件或文件夹封面，服务端生成 webp）
+export const getThumbnail = (path: string, size = 256): Promise<Blob> => {
+  return api
+    .get('/files/thumbnail', { params: { path, size }, responseType: 'blob', timeout: 30000 })
+    .then((res) => res.data)
+}
+
 // 获取文件夹大小
 export const getDirSize = (path: string): Promise<{ size: number }> => {
   return api.get('/files/dirsize', { params: { path }, timeout: 30000 }).then((res) => res.data)

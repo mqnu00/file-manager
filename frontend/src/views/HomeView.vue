@@ -12,6 +12,7 @@
         :bulk-actions="bulkActionViews"
         :search-query="searchQuery"
         :match-count="matchCount"
+        :view-mode="viewMode"
         @navigate="navigateTo"
         @sort-change="handleSortChange"
         @toggle-sort="toggleSortOrder"
@@ -24,6 +25,7 @@
         @batch-download="handleBatchDownload"
         @batch-rename="showRenameDialogFromSelection"
         @cancel-selection="handleCancelSelection"
+        @update:view-mode="handleViewModeChange"
       >
         <template #extra>
           <template v-for="item in fileStore.selectedFileInfos" :key="item">
@@ -59,6 +61,7 @@
     </div>
 
     <FileTable
+      v-if="viewMode === 'list'"
       ref="fileTableRef"
       :files="searchQuery ? filteredFiles : fileStore.files"
       :loading="fileStore.loading"
@@ -70,6 +73,16 @@
       @contextmenu="onRowContextmenu"
       @selection-change="handleSelectionChange"
       @load-dir-size="handleLoadDirSize"
+    />
+    <FileGrid
+      v-else
+      :files="searchQuery ? filteredFiles : fileStore.files"
+      :loading="fileStore.loading"
+      :search-query="searchQuery"
+      :selected-paths="fileStore.selectedFiles"
+      @open="navigateInto"
+      @contextmenu="onRowContextmenu"
+      @selection-change="handleSelectionChange"
     />
 
     <!-- 新建文件夹对话框 -->
@@ -144,14 +157,15 @@ import { formatSize, formatTime } from '@/utils/format'
 import { useContextMenu } from '@/composables/useContextMenu'
 import Toolbar from '../components/Toolbar.vue'
 import FileTable from '../components/FileTable.vue'
+import FileGrid from '../components/FileGrid.vue'
 import CreateFolderDialog from '../components/dialogs/CreateFolderDialog.vue'
 import CreateFileDialog from '../components/dialogs/CreateFileDialog.vue'
 import MoveFileDialog from '../components/dialogs/MoveFileDialog.vue'
 import RenameDialog from '../components/dialogs/RenameDialog.vue'
 import ContextMenu from '../components/ContextMenu.vue'
 import TaskPanel from '../components/TaskPanel.vue'
-import { FileItem } from '@/types/index.ts'
-import { STORAGE_KEY_FILE_PATH } from '@/constants'
+import { FileItem, type FileViewMode } from '@/types/index.ts'
+import { STORAGE_KEY_FILE_PATH, STORAGE_KEY_VIEW_MODE } from '@/constants'
 import { useBulkActions, type BulkActionView } from '@/pluginActions'
 
 const fileStore = useFileStore()
@@ -201,12 +215,26 @@ const fileTableRef = ref<InstanceType<typeof FileTable>>()
 // Toolbar ref
 const toolbarRef = ref<InstanceType<typeof Toolbar>>()
 
-// 移除选中的文件
+// 文件显示布局：信息列表 / 超大图标（缩略图网格），持久化到 localStorage
+const loadViewMode = (): FileViewMode => {
+  try {
+    return localStorage.getItem(STORAGE_KEY_VIEW_MODE) === 'grid' ? 'grid' : 'list'
+  } catch {
+    return 'list'
+  }
+}
+const viewMode = ref<FileViewMode>(loadViewMode())
+
+// 移除选中的文件（列表视图需同步 el-table 勾选；网格视图选中状态由 store 驱动）
 function removeSelectedFile(file: FileItem) {
-  fileTableRef.value?.tableRef?.toggleRowSelection(
-    fileStore.files.find((f) => f.path === file.path),
-    false
-  )
+  if (viewMode.value === 'list') {
+    fileTableRef.value?.tableRef?.toggleRowSelection(
+      fileStore.files.find((f) => f.path === file.path),
+      false
+    )
+  } else {
+    fileStore.setSelectedFiles(fileStore.selectedFiles.filter((p) => p !== file.path))
+  }
 }
 
 // 新建文件夹对话框
@@ -444,6 +472,19 @@ const handleBatchDownload = async () => {
 const handleCancelSelection = () => {
   fileTableRef.value?.tableRef?.clearSelection()
   fileStore.setSelectedFiles([])
+}
+
+/** 切换文件显示布局：持久化并在切换时清空选中（避免两套视图的选中状态不同步） */
+const handleViewModeChange = (mode: FileViewMode) => {
+  if (mode !== 'list' && mode !== 'grid') return
+  if (mode === viewMode.value) return
+  viewMode.value = mode
+  try {
+    localStorage.setItem(STORAGE_KEY_VIEW_MODE, mode)
+  } catch {
+    // localStorage 不可用时仅本次会话生效
+  }
+  handleCancelSelection()
 }
 
 onMounted(() => {

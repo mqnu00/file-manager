@@ -21,7 +21,7 @@
             <span
               :class="[
                 'file-name-text',
-                { 'is-folder': row.isDirectory && !row.broken, 'is-openable': isOpenable(row) },
+                { 'is-folder': row.isDirectory && !row.broken, 'is-openable': isFileOpenable(row) },
               ]"
               @click="onFileNameClick(row)"
             >
@@ -92,7 +92,7 @@
             <span
               :class="[
                 'file-name-text',
-                { 'is-folder': row.isDirectory && !row.broken, 'is-openable': isOpenable(row) },
+                { 'is-folder': row.isDirectory && !row.broken, 'is-openable': isFileOpenable(row) },
               ]"
             >
               <template v-if="searchQuery">
@@ -153,17 +153,10 @@ import { ref, watch } from 'vue'
 import { Folder, Document, MoreFilled } from '@element-plus/icons-vue'
 import type { FileItem } from '@/types'
 import { formatSize, formatTime } from '@/utils/format'
-import { getFileOpenApi } from '@/platform/fileOpen'
+import { highlightMatch } from '@/utils/highlight'
+import { isFileOpenable, openFileWithHandler } from '@/utils/fileOpen'
 import { useMobile } from '@/composables/useMobile'
 import type { ElTable } from 'element-plus'
-
-/** 高亮搜索匹配的文本 */
-const highlightMatch = (text: string, query: string): string => {
-  if (!query) return text
-  const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const regex = new RegExp(`(${escapedQuery})`, 'gi')
-  return text.replace(regex, '<span class="search-highlight">$1</span>')
-}
 
 const props = defineProps<{
   files: FileItem[]
@@ -187,32 +180,13 @@ const tableRef = ref<InstanceType<typeof ElTable>>()
 // 移动端勾选状态（桌面端由 el-table 管理，切换布局时保持最近一次选择）
 const selectedPaths = ref<string[]>([])
 
-// 文件打开注册表（平台挂载点）：插件注册 handler 声明"能打开哪些文件"。
-// 渲染期 isOpenable 依赖 handlers ref，插件注册/注销时自动重算 is-openable 标记；
-// 单击分发调用首个 canOpen 命中的 handler，插件不再劫持 DOM 点击。
-const fileOpenApi = getFileOpenApi()
-
 /** 文件名单击：文件夹进入目录（原有行为）；文件分发给平台注册的打开 handler */
 const onFileNameClick = (row: FileItem) => {
   if (row.isDirectory && !row.broken) {
     emit('open', row.path)
     return
   }
-  if (row.broken) return
-  const handler = fileOpenApi.resolve(row)
-  if (handler) {
-    void handler.open(row)
-  }
-}
-
-/** 是否有插件声明可打开该文件（渲染期打 is-openable 标记，样式由插件注入）；
- *  优先使用 handler.isOpenable（可将「能打开」与「应标记」分离），
- *  缺省时回退到 canOpen。 */
-const isOpenable = (row: FileItem): boolean => {
-  if (row.isDirectory || row.broken) return false
-  const handler = fileOpenApi.resolve(row)
-  if (!handler) return false
-  return handler.isOpenable ? handler.isOpenable(row) : handler.canOpen(row)
+  openFileWithHandler(row)
 }
 
 const handleContextmenu = (row: FileItem, _index: number, e: MouseEvent) => {

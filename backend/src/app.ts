@@ -44,6 +44,8 @@ const helmetConfig: Record<string, unknown> = {
         directives: {
           defaultSrc: ["'self'"],
           scriptSrc: ["'self'", 'https://unpkg.com', 'blob:'],
+          // 网格视图缩略图以 blob URL 渲染（axios 带鉴权头取回 Blob 后 createObjectURL）
+          imgSrc: ["'self'", 'data:', 'blob:'],
           upgradeInsecureRequests: null,
         },
       },

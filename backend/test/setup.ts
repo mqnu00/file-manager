@@ -14,6 +14,7 @@ const STORAGE_ROOT = path.join(TEST_ROOT, 'storage')
 
 process.env.CONFIG_PATH = path.join(TEST_ROOT, 'config.yml')
 process.env.LOG_DIR = path.join(TEST_ROOT, 'logs')
+process.env.FILE_MANAGER_THUMBNAIL_DIR = path.join(TEST_ROOT, 'thumbnails')
 
 fs.mkdirSync(STORAGE_ROOT, { recursive: true })
 fs.writeFileSync(

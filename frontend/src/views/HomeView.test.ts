@@ -40,7 +40,7 @@ import HomeView from './HomeView.vue'
 import { getFiles, createFolder as createFolderApi, batchDeleteFiles } from '@/api/file'
 import { useFileStore } from '@/stores/file'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { STORAGE_KEY_FILE_PATH } from '@/constants'
+import { STORAGE_KEY_FILE_PATH, STORAGE_KEY_VIEW_MODE } from '@/constants'
 
 const mockedGetFiles = vi.mocked(getFiles)
 const mockedCreateFolder = vi.mocked(createFolderApi)
@@ -68,6 +68,13 @@ const stubs = {
     name: 'FileTable',
     props: ['files'],
     template: '<div class="file-table-stub"><span v-for="f in files" :key="f.path" class="file-row">{{ f.name }}</span></div>',
+  },
+  FileGrid: {
+    name: 'FileGrid',
+    props: ['files', 'selectedPaths'],
+    emits: ['open', 'contextmenu', 'selectionChange'],
+    template:
+      '<div class="file-grid-stub"><span v-for="f in files" :key="f.path" class="file-tile">{{ f.name }}</span></div>',
   },
   CreateFolderDialog: {
     name: 'CreateFolderDialog',
@@ -217,5 +224,50 @@ describe('HomeView.vue', () => {
     expect(mockedGetFiles).toHaveBeenNthCalledWith(2, '')
     // 记忆已消费
     expect(sessionStorage.getItem(STORAGE_KEY_FILE_PATH)).toBeNull()
+  })
+
+  it('默认以信息列表渲染；切换为超大图标后渲染 FileGrid、持久化并清空选中', async () => {
+    const wrapper = await mountView()
+    expect(wrapper.findComponent({ name: 'FileTable' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'FileGrid' }).exists()).toBe(false)
+
+    const fileStore = useFileStore()
+    fileStore.setSelectedFiles(['/a.txt'])
+    await wrapper.getComponent({ name: 'Toolbar' }).vm.$emit('update:view-mode', 'grid')
+    await flushPromises()
+
+    expect(wrapper.findComponent({ name: 'FileTable' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'FileGrid' }).exists()).toBe(true)
+    expect(localStorage.getItem(STORAGE_KEY_VIEW_MODE)).toBe('grid')
+    expect(fileStore.selectedFiles).toEqual([])
+  })
+
+  it('启动时读取 localStorage 的布局选择（grid → 直接渲染 FileGrid）', async () => {
+    localStorage.setItem(STORAGE_KEY_VIEW_MODE, 'grid')
+    const wrapper = await mountView()
+    expect(wrapper.findComponent({ name: 'FileGrid' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'FileTable' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'FileGrid' }).props('files')).toHaveLength(2)
+  })
+
+  it('非法布局值回退为列表视图', async () => {
+    localStorage.setItem(STORAGE_KEY_VIEW_MODE, 'gallery')
+    const wrapper = await mountView()
+    expect(wrapper.findComponent({ name: 'FileTable' }).exists()).toBe(true)
+  })
+
+  it('网格视图下删除选中项后 store 同步更新', async () => {
+    localStorage.setItem(STORAGE_KEY_VIEW_MODE, 'grid')
+    const wrapper = await mountView()
+    const fileStore = useFileStore()
+    fileStore.setSelectedFiles(['/a.txt', '/dirb'])
+    await flushPromises()
+
+    const tag = wrapper.findAll('.el-tag').find((t) => t.text().includes('a.txt'))
+    expect(tag).toBeTruthy()
+    await tag!.find('.el-tag__close').trigger('click')
+    await flushPromises()
+
+    expect(fileStore.selectedFiles).toEqual(['/dirb'])
   })
 })

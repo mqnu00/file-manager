@@ -174,6 +174,24 @@ describe('Toolbar.vue', () => {
     select.vm.$emit('update:model-value', 'cyber')
     expect(mockedSetTheme).toHaveBeenCalledWith('cyber')
   })
+
+  it('视图切换控件：默认列表视图，切换网格触发 update:viewMode', async () => {
+    const wrapper = mountToolbar()
+    const group = wrapper.findComponent({ name: 'ElRadioGroup' })
+    expect(group.props('modelValue')).toBe('list')
+
+    group.vm.$emit('update:model-value', 'grid')
+    await nextTick()
+    expect(wrapper.emitted('update:viewMode')?.[0]).toEqual(['grid'])
+  })
+
+  it('视图切换控件：非法值被忽略', async () => {
+    const wrapper = mountToolbar()
+    const group = wrapper.findComponent({ name: 'ElRadioGroup' })
+    group.vm.$emit('update:model-value', 'bogus')
+    await nextTick()
+    expect(wrapper.emitted('update:viewMode')).toBeUndefined()
+  })
 })
 
 describe('Toolbar.vue 移动端', () => {

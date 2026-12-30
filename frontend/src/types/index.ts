@@ -53,3 +53,6 @@ export interface FileState {
   files: FileItem[]
   selectedFiles: string[]
 }
+
+/** 主页文件显示布局：list=信息列表，grid=超大图标（缩略图网格） */
+export type FileViewMode = 'list' | 'grid'

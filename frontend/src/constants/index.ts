@@ -6,3 +6,5 @@ export const THEME_CLASS_CYBER = 'cyber'
 export const THEME_VALUE_CYBER = 'cyber'
 export const THEME_VALUE_LIGHT = 'light'
 export const API_BASE_URL = '/api'
+/** 主页文件显示布局的持久化键：list（信息列表）| grid（超大图标） */
+export const STORAGE_KEY_VIEW_MODE = 'file-manager-view-mode'

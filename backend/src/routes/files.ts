@@ -12,6 +12,7 @@ import { asyncHandler } from '../middleware/asyncHandler';
 import { safePath, calculateDirSize } from '../utils/safePath';
 import { AppError } from '../utils/AppError';
 import { log } from '../utils/logger';
+import { getThumbnail, normalizeThumbnailSize } from '../services/thumbnailService';
 
 const router = express.Router();
 
@@ -158,6 +159,33 @@ router.post(
     }
     const token = fileIO.getTokenStore().issue(fullPath);
     res.json({ token, expiresIn: fileIO.STREAM_TTL_MS });
+  })
+);
+
+/**
+ * 缩略图（webp）：目标可以是图片文件，也可以是文件夹（取按名称排序的第一张图片做封面）
+ * size 省略为 256，夹在 64–512；路径不存在 → 400，目录内没有图片/无法生成 → 204（前端回退为图标）
+ */
+router.get(
+  '/thumbnail',
+  asyncHandler(async (req: Request, res: Response) => {
+    const userPath = typeof req.query.path === 'string' ? req.query.path : undefined;
+    if (!userPath) throw new AppError('缺少 path 参数', 400);
+
+    const fullPath = safePath(userPath);
+    if (!fs.existsSync(fullPath)) throw new AppError('路径不存在', 400);
+
+    const size = normalizeThumbnailSize(req.query.size);
+    const result = await getThumbnail(fullPath, size);
+    if (!result) {
+      // 204：合法请求但没有可用缩略图（非图片、空文件夹、损坏图片）；前端回退为图标
+      res.status(204).end();
+      return;
+    }
+
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.send(result.data);
   })
 );
 

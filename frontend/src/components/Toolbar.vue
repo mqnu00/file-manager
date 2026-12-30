@@ -30,6 +30,19 @@
           <el-option label="修改时间" value="modified" />
           <el-option label="大小" value="size" />
         </el-select>
+        <el-radio-group
+          class="view-mode-toggle"
+          :model-value="viewMode"
+          size="small"
+          @update:model-value="onViewModeChange"
+        >
+          <el-radio-button value="list" title="信息列表视图" aria-label="信息列表视图">
+            <el-icon><List /></el-icon>
+          </el-radio-button>
+          <el-radio-button value="grid" title="超大图标视图" aria-label="超大图标视图">
+            <el-icon><Grid /></el-icon>
+          </el-radio-button>
+        </el-radio-group>
         <el-dropdown trigger="click" @command="handleCreateCommand">
           <el-button type="primary" size="small" class="create-btn">
             <el-icon><Plus /></el-icon>
@@ -271,10 +284,13 @@ import {
   DocumentAdd,
   Search,
   MoreFilled,
+  List,
+  Grid,
 } from '@element-plus/icons-vue'
 import { useTheme } from '@/composables/useTheme'
 import { useMobile } from '@/composables/useMobile'
 import type { BulkActionView } from '@/pluginActions'
+import type { FileViewMode } from '@/types'
 import { useNavActions } from '@/pluginNav'
 
 const router = useRouter()
@@ -287,17 +303,22 @@ const searchPopoverRef = ref()
 const searchPopoverVisible = ref(false)
 const searchInputRef = ref()
 
-const props = defineProps<{
-  breadcrumbParts: string[]
-  sortBy: string
-  sortOrder: string
-  selectedCount: number
-  isSingleFileSelected: boolean
-  selectedHasFolder: boolean
-  bulkActions: BulkActionView[]
-  searchQuery: string
-  matchCount: number
-}>()
+const props = withDefaults(
+  defineProps<{
+    breadcrumbParts: string[]
+    sortBy: string
+    sortOrder: string
+    selectedCount: number
+    isSingleFileSelected: boolean
+    selectedHasFolder: boolean
+    bulkActions: BulkActionView[]
+    searchQuery: string
+    matchCount: number
+    /** 当前文件显示布局（list=信息列表，grid=超大图标） */
+    viewMode?: FileViewMode
+  }>(),
+  { viewMode: 'list' }
+)
 
 const visibleBulkActions = computed(() =>
   props.bulkActions.filter((a) =>
@@ -318,6 +339,7 @@ const emit = defineEmits<{
   'batch-download': []
   'batch-rename': []
   'cancel-selection': []
+  'update:viewMode': [mode: FileViewMode]
 }>()
 
 const handleCreateCommand = (command: string) => {
@@ -326,6 +348,11 @@ const handleCreateCommand = (command: string) => {
   } else if (command === 'folder') {
     emit('create-folder')
   }
+}
+
+/** 视图切换：只接受合法的两种布局，非法值忽略 */
+const onViewModeChange = (value: string | number | boolean | undefined) => {
+  if (value === 'list' || value === 'grid') emit('update:viewMode', value)
 }
 
 /** 移动端「更多」菜单：主题切换 + 页面导航 */
@@ -608,5 +635,14 @@ defineExpose({ openSearchPopover })
     padding-left: 8px;
     padding-right: 8px;
   }
+}
+.view-mode-toggle {
+  flex-shrink: 0;
+}
+
+.view-mode-toggle :deep(.el-radio-button__inner) {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
 }
 </style>
