@@ -5,7 +5,7 @@
 import { getThumbnail } from '@/api/file'
 import type { FileItem } from '@/types'
 
-/** 请求的缩略图边长（像素，服务端 cover 裁剪成正方形） */
+/** 请求的缩略图最长边尺寸（像素；服务端按原比例完整缩放、不裁切，前端 contain 展示） */
 export const THUMBNAIL_SIZE = 256
 
 /** 与后端 thumbnailService 保持一致的图片扩展名集合 */

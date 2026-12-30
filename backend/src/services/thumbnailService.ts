@@ -2,6 +2,7 @@
  * 缩略图服务：按需生成图片缩略图（webp），带磁盘缓存与并发限制。
  *
  * 目标可以是图片文件，也可以是文件夹——文件夹取「按名称自然排序的第一张图片」做封面。
+ * 缩略图按原图比例完整缩放为最长边不超过请求尺寸的图（不裁切），前端以 contain 展示。
  * sharp 为可选运行时能力：加载失败时返回 null（前端回退到文件/文件夹图标），不影响主流程。
  */
 
@@ -169,10 +170,16 @@ function loadSharp(): Promise<SharpConstructor | null> {
   return sharpPromise
 }
 
+/**
+ * 缩略图渲染模式版本：写入缓存键，渲染方式变更（如 cover→contain）后
+ * 旧缓存自然失效，不会把裁剪过的旧图当新图返回。
+ */
+const THUMB_RENDER_VERSION = 'contain-v1'
+
 function cacheKeyOf(sourcePath: string, stat: fs.Stats, size: number): string {
   return crypto
     .createHash('sha1')
-    .update(`${sourcePath}|${stat.mtimeMs}|${stat.size}|${size}`)
+    .update(`${sourcePath}|${stat.mtimeMs}|${stat.size}|${size}|${THUMB_RENDER_VERSION}`)
     .digest('hex')
 }
 
@@ -233,7 +240,8 @@ async function generateThumbnail(
     const data = await semaphore.run(() =>
       sharp(sourcePath, { failOn: 'none', animated: false })
         .rotate()
-        .resize(size, size, { fit: 'cover', position: 'centre' })
+        // 等比完整缩放：最长边不超过 size，保持原图宽高比、不裁切（前端用 contain 展示）
+        .resize(size, size, { fit: 'inside', withoutEnlargement: true })
         .webp({ quality: 78 })
         .toBuffer()
     )

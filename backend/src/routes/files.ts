@@ -12,7 +12,11 @@ import { asyncHandler } from '../middleware/asyncHandler';
 import { safePath, calculateDirSize } from '../utils/safePath';
 import { AppError } from '../utils/AppError';
 import { log } from '../utils/logger';
-import { getThumbnail, normalizeThumbnailSize } from '../services/thumbnailService';
+import {
+  findFolderCover,
+  getThumbnail,
+  normalizeThumbnailSize,
+} from '../services/thumbnailService';
 
 const router = express.Router();
 
@@ -146,6 +150,7 @@ router.post(
 /**
  * 签发流令牌（绑定绝对路径，30 分钟有效）
  * 供 <video>/<audio>/<iframe> 经 /api/files/stream 使用（无法携带 Bearer header）
+ * 传入文件夹时解析为其封面图（按名称自然排序的第一张图片），供网格预览原图使用。
  */
 router.post(
   '/token',
@@ -154,10 +159,16 @@ router.post(
     if (typeof userPath !== 'string') throw new AppError('缺少 path 参数', 400);
 
     const fullPath = safePath(userPath);
-    if (!fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+    if (!fs.existsSync(fullPath)) {
       throw new AppError('文件不存在', 404);
     }
-    const token = fileIO.getTokenStore().issue(fullPath);
+    let targetPath = fullPath;
+    if (fs.statSync(fullPath).isDirectory()) {
+      const cover = findFolderCover(fullPath);
+      if (!cover) throw new AppError('文件夹内没有图片', 404);
+      targetPath = cover;
+    }
+    const token = fileIO.getTokenStore().issue(targetPath);
     res.json({ token, expiresIn: fileIO.STREAM_TTL_MS });
   })
 );

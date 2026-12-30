@@ -82,7 +82,7 @@ describe('缩略图服务：文件夹封面选择', () => {
 })
 
 describe('缩略图服务：生成与缓存', () => {
-  it('图片文件生成 webp 缩略图（256x256 cover），写入缓存并在二次请求命中', async () => {
+  it('图片文件生成 webp 缩略图（等比完整缩放，不裁切），写入缓存并在二次请求命中', async () => {
     const dir = path.join(root, 'gen')
     fs.mkdirSync(dir, { recursive: true })
     const img = path.join(dir, 'photo.png')
@@ -95,8 +95,9 @@ describe('缩略图服务：生成与缓存', () => {
     expect(first!.contentType).toBe('image/webp')
     const meta = await sharp(first!.data).metadata()
     expect(meta.format).toBe('webp')
+    // 300x200 → 最长边 256，按比例 256x171（旧 cover 裁切会得到 256x256）
     expect(meta.width).toBe(256)
-    expect(meta.height).toBe(256)
+    expect(meta.height).toBe(171)
 
     const cacheFiles = fs.readdirSync(cacheDir).filter((n) => n.endsWith('.webp'))
     expect(cacheFiles).toHaveLength(1)
@@ -108,7 +109,7 @@ describe('缩略图服务：生成与缓存', () => {
     expect(fs.readdirSync(cacheDir).filter((n) => n.endsWith('.webp'))).toHaveLength(1)
   })
 
-  it('文件夹取第一张图片作为封面生成缩略图', async () => {
+  it('文件夹取第一张图片作为封面生成缩略图（同样等比完整缩放）', async () => {
     const dir = path.join(root, 'folder-cover')
     fs.mkdirSync(dir, { recursive: true })
     await makeImage(path.join(dir, 'first.png'), 300, 200)
@@ -119,7 +120,58 @@ describe('缩略图服务：生成与缓存', () => {
     expect(result).not.toBeNull()
     const meta = await sharp(result!.data).metadata()
     expect(meta.width).toBe(128)
-    expect(meta.height).toBe(128)
+    expect(meta.height).toBe(85)
+  })
+
+  it('等比完整缩放保留原图左右内容（不居中裁切）', async () => {
+    const dir = path.join(root, 'no-crop')
+    fs.mkdirSync(dir, { recursive: true })
+    const img = path.join(dir, 'halves.png')
+    await sharp({
+      create: { width: 400, height: 200, channels: 3, background: { r: 255, g: 0, b: 0 } },
+    })
+      .composite([
+        {
+          input: await sharp({
+            create: { width: 200, height: 200, channels: 3, background: { r: 0, g: 0, b: 255 } },
+          })
+            .png()
+            .toBuffer(),
+          left: 200,
+          top: 0,
+        },
+      ])
+      .png()
+      .toFile(img)
+    process.env.FILE_MANAGER_THUMBNAIL_DIR = path.join(root, 'cache-no-crop')
+
+    const result = await getThumbnail(img, 256)
+    expect(result).not.toBeNull()
+    const { data, info } = await sharp(result!.data)
+      .raw()
+      .toBuffer({ resolveWithObject: true })
+    expect(info.width).toBe(256)
+    expect(info.height).toBe(128)
+    const row = Math.floor(info.height / 2)
+    const leftIdx = (row * info.width + 8) * info.channels
+    const rightIdx = (row * info.width + info.width - 9) * info.channels
+    // 左半红、右半蓝都保留：若按 cover 居中裁切，两侧原图内容会被裁掉
+    expect(data[leftIdx]).toBeGreaterThan(data[leftIdx + 2])
+    expect(data[rightIdx + 2]).toBeGreaterThan(data[rightIdx])
+  })
+
+  it('小图不会被放大（withoutEnlargement）', async () => {
+    const dir = path.join(root, 'small')
+    fs.mkdirSync(dir, { recursive: true })
+    const img = path.join(dir, 'small.png')
+    await makeImage(img, 50, 20)
+    process.env.FILE_MANAGER_THUMBNAIL_DIR = path.join(root, 'cache-small')
+
+    const result = await getThumbnail(img, 256)
+    expect(result).not.toBeNull()
+    const meta = await sharp(result!.data).metadata()
+    expect(meta.width).toBe(50)
+    expect(meta.height).toBe(20)
   })
 
   it('非图片文件 / 空文件夹 / 不存在的路径 → null', async () => {

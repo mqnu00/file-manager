@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import FileGrid from './FileGrid.vue'
 import { getFileOpenApi } from '@/platform/fileOpen'
 import { clearThumbnailCache } from '@/utils/thumbnail'
@@ -7,6 +8,15 @@ import type { FileItem } from '@/types'
 
 vi.mock('@/api/file', () => ({
   getThumbnail: vi.fn(),
+}))
+
+const { mockedCreateToken } = vi.hoisted(() => ({
+  mockedCreateToken: vi.fn(),
+}))
+
+vi.mock('@/api/fileIO', () => ({
+  createToken: mockedCreateToken,
+  streamUrl: (token: string) => `/api/files/stream?token=${encodeURIComponent(token)}`,
 }))
 
 import { getThumbnail } from '@/api/file'
@@ -32,11 +42,31 @@ const baseFiles: FileItem[] = [
 ]
 
 let objectUrlSeq = 0
+/** 测试用 Image：控制原图预加载成功/失败/挂起 */
+let imageLoadBehavior: 'load' | 'error' | 'pending' = 'pending'
+
+class MockImage {
+  onload: (() => void) | null = null
+  onerror: (() => void) | null = null
+  private _src = ''
+  get src(): string {
+    return this._src
+  }
+  set src(value: string) {
+    this._src = value
+    if (imageLoadBehavior === 'load') Promise.resolve().then(() => this.onload?.())
+    if (imageLoadBehavior === 'error') Promise.resolve().then(() => this.onerror?.())
+  }
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
   clearThumbnailCache()
   objectUrlSeq = 0
+  imageLoadBehavior = 'pending'
+  mockedCreateToken.mockReset()
+  mockedCreateToken.mockResolvedValue('tok')
+  vi.stubGlobal('Image', MockImage)
   // jsdom 未实现 object URL：提供可断言的桩
   Object.defineProperty(URL, 'createObjectURL', {
     configurable: true,
@@ -363,5 +393,423 @@ describe('FileGrid.vue 移动端', () => {
     await brokenTile.trigger('dblclick')
     expect(wrapper.emitted('open')).toBeUndefined()
     expect(wrapper.emitted('selectionChange')).toBeUndefined()
+  })
+})
+
+describe('FileGrid.vue 缩略图全屏预览', () => {
+  const originalWidth = window.innerWidth
+  const originalHeight = window.innerHeight
+
+  function setWidth(width: number) {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: width,
+    })
+  }
+
+  afterEach(() => {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: originalWidth,
+    })
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      writable: true,
+      value: originalHeight,
+    })
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    document.body.querySelectorAll('.grid-preview').forEach((el) => el.remove())
+  })
+
+  const preview = () => document.body.querySelector('.grid-preview')
+  const previewImg = () => document.body.querySelector('.grid-preview-img') as HTMLElement | null
+  const thumbOf = (wrapper: ReturnType<typeof mount>, path: string) =>
+    tile(wrapper, path).find('.tile-thumb')
+
+  const transformScale = () => {
+    const transform = previewImg()?.style.transform ?? ''
+    const match = /scale\(([\d.]+)\)/.exec(transform)
+    return match ? Number(match[1]) : 1
+  }
+  const zoomText = () =>
+    document.body.querySelector('.grid-preview-ctl-scale')?.textContent?.trim() ?? ''
+
+  function dispatchTouch(target: Element, type: string, touches: Partial<Touch>[] = []) {
+    const event = new Event(type, { bubbles: true, cancelable: true }) as unknown as TouchEvent
+    Object.defineProperty(event, 'touches', { value: touches })
+    target.dispatchEvent(event)
+    return event
+  }
+
+  function clickEl(el: Element) {
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+  }
+
+  async function openDesktopPreview(wrapper: ReturnType<typeof mount>, path = 'photo.png') {
+    await thumbOf(wrapper, path).trigger('mouseenter')
+    await vi.advanceTimersByTimeAsync(2000)
+    await nextTick()
+    expect(preview()).not.toBeNull()
+  }
+
+  it('桌面端：悬浮缩略图 2 秒后全屏显示；鼠标移动不消失，点击全屏图片后消失', async () => {
+    vi.useFakeTimers()
+    const wrapper = await mountGrid()
+
+    await thumbOf(wrapper, 'photo.png').trigger('mouseenter')
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(preview()).toBeNull()
+    await vi.advanceTimersByTimeAsync(1)
+    await nextTick()
+    expect(preview()).not.toBeNull()
+    expect(previewImg()?.getAttribute('src')).toContain('blob:thumb-')
+
+    // 鼠标移动不再关闭预览
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 120, clientY: 80 }))
+    await nextTick()
+    expect(preview()).not.toBeNull()
+
+    // 点击全屏图片 → 关闭
+    clickEl(previewImg()!)
+    await nextTick()
+    expect(preview()).toBeNull()
+
+    // 关闭后指针仍在缩略图上：本次悬浮不再自动弹出，需离开后重新悬浮
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(preview()).toBeNull()
+    await thumbOf(wrapper, 'photo.png').trigger('mouseleave')
+    await thumbOf(wrapper, 'photo.png').trigger('mouseenter')
+    await vi.advanceTimersByTimeAsync(2000)
+    await nextTick()
+    expect(preview()).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('桌面端：悬浮不足 2 秒离开则取消；非图片不触发', async () => {
+    vi.useFakeTimers()
+    const wrapper = await mountGrid()
+    const thumb = thumbOf(wrapper, 'photo.png')
+
+    await thumb.trigger('mouseenter')
+    await vi.advanceTimersByTimeAsync(1500)
+    await thumb.trigger('mouseleave')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(preview()).toBeNull()
+
+    await thumbOf(wrapper, 'notes.txt').trigger('mouseenter')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(preview()).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('原图令牌加载成功后替换缩略图，失败则保留缩略图', async () => {
+    vi.useFakeTimers()
+    imageLoadBehavior = 'load'
+    const wrapper = await mountGrid()
+    const thumb = thumbOf(wrapper, 'album')
+
+    await thumb.trigger('mouseenter')
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    await nextTick()
+    expect(mockedCreateToken).toHaveBeenCalledWith('album')
+    expect(previewImg()?.getAttribute('src')).toBe('/api/files/stream?token=tok')
+    wrapper.unmount()
+
+    // 加载原图失败：保留已显示的缩略图
+    imageLoadBehavior = 'error'
+    const wrapper2 = await mountGrid()
+    await thumbOf(wrapper2, 'photo.png').trigger('mouseenter')
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    await nextTick()
+    expect(previewImg()?.getAttribute('src')).toContain('blob:thumb-')
+    wrapper2.unmount()
+  })
+
+  it('Esc 可关闭预览', async () => {
+    vi.useFakeTimers()
+    const wrapper = await mountGrid()
+    await openDesktopPreview(wrapper)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(preview()).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('桌面端缩放：滚轮、加减按钮、百分比复位与范围限制；点击缩放按钮不关闭预览', async () => {
+    vi.useFakeTimers()
+    setWidth(1000)
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 700 })
+    const wrapper = await mountGrid()
+    await openDesktopPreview(wrapper)
+    expect(zoomText()).toBe('100%')
+
+    // 滚轮放大/缩小
+    preview()!.dispatchEvent(
+      new WheelEvent('wheel', {
+        deltaY: -100,
+        clientX: 500,
+        clientY: 350,
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+    await nextTick()
+    expect(transformScale()).toBe(1.1)
+    preview()!.dispatchEvent(
+      new WheelEvent('wheel', {
+        deltaY: 100,
+        clientX: 500,
+        clientY: 350,
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+    await nextTick()
+    expect(transformScale()).toBe(1)
+
+    // 按钮放大、缩小
+    const plus = document.body.querySelector('button[aria-label="放大"]')!
+    const minus = document.body.querySelector('button[aria-label="缩小"]')!
+    clickEl(plus)
+    clickEl(plus)
+    await nextTick()
+    expect(transformScale()).toBe(1.5)
+    expect(zoomText()).toBe('150%')
+    expect(preview()).not.toBeNull()
+    clickEl(minus)
+    await nextTick()
+    expect(transformScale()).toBe(1.25)
+
+    // 点击百分比复位
+    clickEl(document.body.querySelector('button[aria-label="重置缩放"]')!)
+    await nextTick()
+    expect(transformScale()).toBe(1)
+    expect(zoomText()).toBe('100%')
+    expect(preview()).not.toBeNull()
+
+    // 最小 50%
+    for (let i = 0; i < 8; i++) clickEl(minus)
+    await nextTick()
+    expect(transformScale()).toBe(0.5)
+    expect((minus as HTMLButtonElement).disabled).toBe(true)
+
+    // 最大 500%
+    for (let i = 0; i < 30; i++) clickEl(plus)
+    await nextTick()
+    expect(transformScale()).toBe(5)
+    expect((plus as HTMLButtonElement).disabled).toBe(true)
+    expect(preview()).not.toBeNull()
+
+    // 键盘 + / - 缩放
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '-' }))
+    await nextTick()
+    expect(transformScale()).toBe(4.75)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '+' }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '0' }))
+    await nextTick()
+    expect(transformScale()).toBe(1)
+    wrapper.unmount()
+  })
+
+  it('桌面端放大后按住拖动平移，拖动结束的 click 不误关预览', async () => {
+    vi.useFakeTimers()
+    setWidth(1000)
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 700 })
+    const wrapper = await mountGrid()
+    await openDesktopPreview(wrapper)
+
+    // 放大到 2 倍（图片自然尺寸未知时按视口视为内容，允许按放大后超出量平移）
+    const plus = document.body.querySelector('button[aria-label="放大"]')!
+    for (let i = 0; i < 4; i++) clickEl(plus)
+    await nextTick()
+    expect(transformScale()).toBe(2)
+
+    const root = preview()!
+    root.dispatchEvent(
+      new MouseEvent('mousedown', { button: 0, clientX: 400, clientY: 300, bubbles: true })
+    )
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 450, clientY: 330 }))
+    await nextTick()
+    expect(previewImg()!.style.transform).toContain('translate(50px, 30px)')
+    window.dispatchEvent(new MouseEvent('mouseup'))
+    await nextTick()
+
+    // 拖动后浏览器补发 click：不应关闭
+    clickEl(root)
+    await nextTick()
+    expect(preview()).not.toBeNull()
+
+    // 普通点击（未拖动）→ 关闭
+    root.dispatchEvent(
+      new MouseEvent('mousedown', { button: 0, clientX: 400, clientY: 300, bubbles: true })
+    )
+    window.dispatchEvent(new MouseEvent('mouseup'))
+    clickEl(root)
+    await nextTick()
+    expect(preview()).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('移动端：长按 0.5 秒弹出后松开不消失；补发的 click 不误开文件也不误关预览；点击全屏图片关闭', async () => {
+    setWidth(390)
+    vi.useFakeTimers()
+    const wrapper = await mountGrid()
+    const thumbEl = thumbOf(wrapper, 'album').element
+
+    dispatchTouch(thumbEl, 'touchstart', [{ identifier: 1, clientX: 40, clientY: 40 }])
+    await vi.advanceTimersByTimeAsync(499)
+    await nextTick()
+    expect(preview()).toBeNull()
+    await vi.advanceTimersByTimeAsync(1)
+    await nextTick()
+    expect(preview()).not.toBeNull()
+
+    // 松开：预览保留，补发的 tile click 被抑制
+    dispatchTouch(thumbEl, 'touchend')
+    await nextTick()
+    expect(preview()).not.toBeNull()
+    await tile(wrapper, 'album').trigger('click')
+    expect(wrapper.emitted('open')).toBeUndefined()
+    expect(preview()).not.toBeNull()
+
+    // 补发 click 抑制窗口（300ms）过后，点击全屏图片关闭
+    await vi.advanceTimersByTimeAsync(350)
+    clickEl(previewImg()!)
+    await nextTick()
+    expect(preview()).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('移动端：长按前滑动取消；预览出现后滑动不关闭且阻止默认行为；长按屏蔽右键菜单', async () => {
+    setWidth(390)
+    vi.useFakeTimers()
+    const wrapper = await mountGrid()
+    const thumb = thumbOf(wrapper, 'photo.png')
+    const thumbEl = thumb.element
+
+    const start = dispatchTouch(thumbEl, 'touchstart', [
+      { identifier: 1, clientX: 40, clientY: 40 },
+    ])
+    expect(start.defaultPrevented).toBe(false)
+    await vi.advanceTimersByTimeAsync(200)
+    dispatchTouch(thumbEl, 'touchmove', [{ identifier: 1, clientX: 70, clientY: 40 }])
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(preview()).toBeNull()
+
+    // 重新长按触发预览
+    dispatchTouch(thumbEl, 'touchstart', [{ identifier: 2, clientX: 40, clientY: 40 }])
+    await vi.advanceTimersByTimeAsync(500)
+    await nextTick()
+    expect(preview()).not.toBeNull()
+    // 预览已出现后滑动：不关闭，并阻止底层滚动
+    const afterMove = dispatchTouch(thumbEl, 'touchmove', [
+      { identifier: 2, clientX: 90, clientY: 40 },
+    ])
+    await nextTick()
+    expect(preview()).not.toBeNull()
+    expect(afterMove.defaultPrevented).toBe(true)
+    dispatchTouch(thumbEl, 'touchend')
+    await nextTick()
+    expect(preview()).not.toBeNull()
+
+    const ctx = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    thumbEl.dispatchEvent(ctx)
+    expect(ctx.defaultPrevented).toBe(true)
+    expect(wrapper.emitted('contextmenu')).toBeUndefined()
+
+    await vi.advanceTimersByTimeAsync(400)
+    clickEl(preview()!)
+    await nextTick()
+    expect(preview()).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('移动端：双指捏合放大/缩小，预览保持且不误关；单指拖动平移不关闭', async () => {
+    setWidth(390)
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 844 })
+    vi.useFakeTimers()
+    const wrapper = await mountGrid()
+    const thumbEl = thumbOf(wrapper, 'photo.png').element
+
+    dispatchTouch(thumbEl, 'touchstart', [{ identifier: 1, clientX: 40, clientY: 40 }])
+    await vi.advanceTimersByTimeAsync(500)
+    await nextTick()
+    expect(preview()).not.toBeNull()
+    dispatchTouch(thumbEl, 'touchend')
+    await vi.advanceTimersByTimeAsync(400)
+
+    const root = preview()!
+    // 双指从 100px 间距拉开到 200px → 2 倍
+    dispatchTouch(root, 'touchstart', [
+      { identifier: 11, clientX: 145, clientY: 422 },
+      { identifier: 12, clientX: 245, clientY: 422 },
+    ])
+    dispatchTouch(root, 'touchmove', [
+      { identifier: 11, clientX: 95, clientY: 422 },
+      { identifier: 12, clientX: 295, clientY: 422 },
+    ])
+    await nextTick()
+    expect(transformScale()).toBe(2)
+    expect(zoomText()).toBe('200%')
+    expect(preview()).not.toBeNull()
+    dispatchTouch(root, 'touchend', [{ identifier: 11, clientX: 95, clientY: 422 }])
+    dispatchTouch(root, 'touchend')
+    await nextTick()
+
+    // 捏合后的补发 click 不关闭
+    clickEl(root)
+    await nextTick()
+    expect(preview()).not.toBeNull()
+
+    // 双指间距缩小 → 缩小
+    await vi.advanceTimersByTimeAsync(400)
+    dispatchTouch(root, 'touchstart', [
+      { identifier: 21, clientX: 95, clientY: 422 },
+      { identifier: 22, clientX: 295, clientY: 422 },
+    ])
+    dispatchTouch(root, 'touchmove', [
+      { identifier: 21, clientX: 145, clientY: 422 },
+      { identifier: 22, clientX: 245, clientY: 422 },
+    ])
+    await nextTick()
+    expect(transformScale()).toBe(1)
+    dispatchTouch(root, 'touchend')
+    await vi.advanceTimersByTimeAsync(400)
+
+    // 放大后单指拖动平移
+    const plus = document.body.querySelector('button[aria-label="放大"]')!
+    for (let i = 0; i < 4; i++) clickEl(plus)
+    await nextTick()
+    dispatchTouch(root, 'touchstart', [{ identifier: 31, clientX: 200, clientY: 400 }])
+    dispatchTouch(root, 'touchmove', [{ identifier: 31, clientX: 240, clientY: 430 }])
+    await nextTick()
+    expect(previewImg()!.style.transform).toContain('translate(40px, 30px)')
+    dispatchTouch(root, 'touchend')
+    await vi.advanceTimersByTimeAsync(400)
+
+    // 点击缩放按钮不关闭也不触发平移
+    clickEl(document.body.querySelector('button[aria-label="重置缩放"]')!)
+    await nextTick()
+    expect(transformScale()).toBe(1)
+    expect(preview()).not.toBeNull()
+
+    // 普通点击全屏图片关闭
+    clickEl(previewImg()!)
+    await nextTick()
+    expect(preview()).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('桌面端右键缩略图仍冒泡到 tile 上下文菜单', async () => {
+    const wrapper = await mountGrid()
+    const ctx = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    thumbOf(wrapper, 'photo.png').element.dispatchEvent(ctx)
+    expect(wrapper.emitted('contextmenu')).toHaveLength(1)
+    wrapper.unmount()
   })
 })
