@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import FileGrid from './FileGrid.vue'
 import { getFileOpenApi } from '@/platform/fileOpen'
@@ -244,5 +244,124 @@ describe('FileGrid.vue', () => {
     await wrapper.setProps({ files: [baseFiles[0]] })
     await flushPromises()
     expect(wrapper.emitted('selectionChange')?.at(-1)).toEqual([['album']])
+  })
+})
+
+describe('FileGrid.vue 移动端', () => {
+  const originalWidth = window.innerWidth
+
+  function setWidth(width: number) {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: width,
+    })
+  }
+
+  afterEach(() => {
+    setWidth(originalWidth)
+  })
+
+  it('窄屏渲染 tile 复选框与更多按钮，宽屏不渲染', async () => {
+    setWidth(390)
+    const mobile = await mountGrid()
+    const mobileTile = tile(mobile, 'photo.png')
+    expect(mobileTile.find('.tile-select input[type="checkbox"]').exists()).toBe(true)
+    expect(mobileTile.find('.tile-more').exists()).toBe(true)
+    mobile.unmount()
+
+    setWidth(1024)
+    const desktop = await mountGrid()
+    expect(desktop.find('.tile-select').exists()).toBe(false)
+    expect(desktop.find('.tile-more').exists()).toBe(false)
+  })
+
+  it('移动端单击 tile 直接打开：文件夹进入目录，文件走打开 handler，不改变选中', async () => {
+    setWidth(390)
+    const open = vi.fn()
+    getFileOpenApi().register({
+      id: 'test-viewer',
+      canOpen: (f: FileItem) => f.name.endsWith('.txt'),
+      open,
+    })
+    const wrapper = await mountGrid()
+
+    await tile(wrapper, 'album').trigger('click')
+    expect(wrapper.emitted('open')?.[0]).toEqual(['album'])
+    expect(wrapper.emitted('selectionChange')).toBeUndefined()
+
+    await tile(wrapper, 'notes.txt').trigger('click')
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(open.mock.calls[0][0]).toMatchObject({ path: 'notes.txt' })
+
+    // 无 handler 的文件点击无副作用
+    await tile(wrapper, 'photo.png').trigger('click')
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(wrapper.emitted('selectionChange')).toBeUndefined()
+  })
+
+  it('移动端连点/双击不重复打开', async () => {
+    setWidth(390)
+    const wrapper = await mountGrid()
+    const el = tile(wrapper, 'album').element as HTMLElement
+    // jsdom 的 MouseEvent 支持 detail（VTU trigger 的 options 无法设置只读 getter）
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
+    el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    expect(wrapper.emitted('open')).toHaveLength(1)
+    expect(wrapper.emitted('open')?.[0]).toEqual(['album'])
+  })
+
+  it('移动端复选框勾选/取消触发 selectionChange，不触发打开', async () => {
+    setWidth(390)
+    const wrapper = await mountGrid()
+
+    // 点击复选框容器不冒泡到 tile
+    await tile(wrapper, 'album').find('.tile-select').trigger('click')
+    expect(wrapper.emitted('open')).toBeUndefined()
+
+    const checkbox = tile(wrapper, 'album').find('.tile-select input[type="checkbox"]')
+    await checkbox.setValue(true)
+    expect(wrapper.emitted('selectionChange')?.[0]).toEqual([['album']])
+    expect(wrapper.emitted('open')).toBeUndefined()
+
+    await wrapper.setProps({ selectedPaths: ['album'] })
+    await checkbox.setValue(false)
+    expect(wrapper.emitted('selectionChange')?.[1]).toEqual([[]])
+    expect(wrapper.emitted('open')).toBeUndefined()
+  })
+
+  it('移动端「更多」按钮触发 contextmenu，不打开也不改变选中', async () => {
+    setWidth(390)
+    const wrapper = await mountGrid()
+    const more = tile(wrapper, 'photo.png').find('.tile-more')
+    expect(more.attributes('aria-label')).toBe('更多操作：photo.png')
+
+    await more.trigger('click')
+    expect(wrapper.emitted('open')).toBeUndefined()
+    expect(wrapper.emitted('selectionChange')).toBeUndefined()
+    expect(wrapper.emitted('contextmenu')).toHaveLength(1)
+    expect(wrapper.emitted('contextmenu')?.[0]?.[1]).toMatchObject({ path: 'photo.png' })
+  })
+
+  it('移动端 broken tile 不可打开、不可选中，复选框禁用', async () => {
+    setWidth(390)
+    const broken: FileItem = {
+      name: 'link',
+      path: 'link',
+      isDirectory: false,
+      size: 0,
+      modified: '',
+      broken: true,
+    }
+    const wrapper = await mountGrid([broken])
+    const brokenTile = tile(wrapper, 'link')
+    const checkbox = brokenTile.find('.tile-select input[type="checkbox"]')
+    expect((checkbox.element as HTMLInputElement).disabled).toBe(true)
+
+    await brokenTile.trigger('click')
+    await brokenTile.trigger('dblclick')
+    expect(wrapper.emitted('open')).toBeUndefined()
+    expect(wrapper.emitted('selectionChange')).toBeUndefined()
   })
 })

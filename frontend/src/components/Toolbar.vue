@@ -636,13 +636,51 @@ defineExpose({ openSearchPopover })
     padding-right: 8px;
   }
 }
+
 .view-mode-toggle {
   flex-shrink: 0;
+
+  /* 跟随主题令牌换肤：白天/赛博/初音未来以及后续插件主题都无需单独适配 */
+  --el-radio-button-checked-bg-color: var(--app-accent-bg-hover);
+  --el-radio-button-checked-text-color: var(--app-accent);
+  --el-radio-button-checked-border-color: var(--app-accent);
 }
 
 .view-mode-toggle :deep(.el-radio-button__inner) {
   display: inline-flex;
   align-items: center;
   padding: 5px 10px;
+  color: var(--app-text);
+  background-color: var(--app-input-bg);
+  outline-color: var(--app-border);
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    outline-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.view-mode-toggle :deep(.el-radio-button__inner:hover) {
+  color: var(--app-accent);
+  background-color: var(--app-accent-bg);
+  outline-color: var(--app-accent);
+}
+
+.view-mode-toggle :deep(.el-radio-button__original-radio:focus-visible + .el-radio-button__inner) {
+  outline-color: var(--app-accent);
+}
+
+.view-mode-toggle
+  :deep(
+    .el-radio-button.is-active
+      .el-radio-button__original-radio:not(:disabled)
+      + .el-radio-button__inner
+  ) {
+  /* 抬一层，选中段的 outline 不被相邻未选中段的 outline 盖住 */
+  z-index: 1;
+  color: var(--app-accent);
+  background-color: var(--app-accent-bg-hover);
+  outline-color: var(--app-accent);
+  box-shadow: var(--app-glow) !important;
 }
 </style>

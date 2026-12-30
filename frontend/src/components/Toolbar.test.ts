@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import Toolbar from './Toolbar.vue'
@@ -191,6 +193,19 @@ describe('Toolbar.vue', () => {
     group.vm.$emit('update:model-value', 'bogus')
     await nextTick()
     expect(wrapper.emitted('update:viewMode')).toBeUndefined()
+  })
+
+  it('布局切换按钮组使用主题令牌，随所有主题自动换肤', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/components/Toolbar.vue'), 'utf-8')
+    const style = source.slice(source.indexOf('<style'))
+    const toggleStyles = style.slice(style.indexOf('.view-mode-toggle'))
+    // 颜色全部取自主题令牌（--app-*），不写死颜色，白天/赛博/初音等主题切换时自动适配
+    expect(toggleStyles).toContain('var(--app-text)')
+    expect(toggleStyles).toContain('var(--app-input-bg)')
+    expect(toggleStyles).toContain('var(--app-border)')
+    expect(toggleStyles).toContain('var(--app-accent)')
+    expect(toggleStyles).toContain('var(--app-accent-bg-hover)')
+    expect(toggleStyles).not.toMatch(/#[0-9a-f]{3,8}\b/i)
   })
 })
 

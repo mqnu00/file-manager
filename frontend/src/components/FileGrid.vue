@@ -19,6 +19,27 @@
         @dblclick="onTileDblClick(row)"
         @contextmenu="onTileContextmenu($event, row)"
       >
+        <!-- 移动端：沿用列表卡片的触屏交互——复选框选择、更多按钮调出底部动作面板 -->
+        <template v-if="isMobile">
+          <span class="tile-select" @click.stop>
+            <el-checkbox
+              :model-value="selectedSet.has(row.path)"
+              :disabled="row.broken"
+              :aria-label="`选择 ${row.name}`"
+              @change="onTileCheckChange(row, $event)"
+            />
+          </span>
+          <el-button
+            class="tile-more"
+            text
+            circle
+            :title="`更多操作：${row.name}`"
+            :aria-label="`更多操作：${row.name}`"
+            @click.stop="onTileMore($event, row)"
+          >
+            <el-icon><MoreFilled /></el-icon>
+          </el-button>
+        </template>
         <div class="tile-thumb">
           <img
             v-if="thumbUrls[row.path]"
@@ -48,9 +69,10 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
-import { Folder, Document, Picture } from '@element-plus/icons-vue'
+import { Folder, Document, Picture, MoreFilled } from '@element-plus/icons-vue'
 import type { FileItem } from '@/types'
 import { highlightMatch } from '@/utils/highlight'
+import { useMobile } from '@/composables/useMobile'
 import { isFileOpenable, openFileWithHandler } from '@/utils/fileOpen'
 import {
   getCachedThumbnailUrl,
@@ -72,6 +94,8 @@ const emit = defineEmits<{
   contextmenu: [event: MouseEvent, row: FileItem]
   selectionChange: [paths: string[]]
 }>()
+
+const { isMobile } = useMobile()
 
 const containerRef = ref<HTMLElement>()
 
@@ -142,9 +166,28 @@ const setTileRef = (path: string, el: Element | ComponentPublicInstance | null) 
   }
 }
 
-/** 单击：选中（Ctrl/Cmd 切换、Shift 连选）；双击才打开，符合图标视图习惯 */
+/** 打开条目：文件夹进入目录，文件分发给平台注册的打开 handler */
+const openTile = (row: FileItem) => {
+  if (row.isDirectory) {
+    emit('open', row.path)
+    return
+  }
+  openFileWithHandler(row)
+}
+
+/**
+ * 单击：
+ * - 桌面端选中（Ctrl/Cmd 切换、Shift 连选），双击才打开，符合图标视图习惯
+ * - 移动端直接打开（沿用列表卡片「点一下即打开」）；选择走 tile 左上角复选框
+ */
 const onTileClick = (e: MouseEvent, row: FileItem, index: number) => {
   if (row.broken) return
+  if (isMobile.value) {
+    // 触屏连点/双击时第二下 detail > 1：第一下已经打开，避免导航后再次触发
+    if (e.detail > 1) return
+    openTile(row)
+    return
+  }
   const current = selectedPaths.value
   if (e.shiftKey && anchorIndex.value !== null) {
     const start = Math.min(anchorIndex.value, index)
@@ -173,12 +216,26 @@ const onBackgroundClick = () => {
 }
 
 const onTileDblClick = (row: FileItem) => {
+  // 移动端单击已经打开，不再响应双击（避免连点重复打开）
+  if (isMobile.value || row.broken) return
+  openTile(row)
+}
+
+/** 移动端：复选框勾选/取消选中 */
+const onTileCheckChange = (row: FileItem, value: boolean) => {
   if (row.broken) return
-  if (row.isDirectory) {
-    emit('open', row.path)
-    return
-  }
-  openFileWithHandler(row)
+  const current = selectedPaths.value
+  const next = value
+    ? Array.from(new Set([...current, row.path]))
+    : current.filter((p) => p !== row.path)
+  emit('selectionChange', next)
+}
+
+/** 移动端：「更多」按钮复用右键菜单事件（先不改变选中态，与列表卡片一致） */
+const onTileMore = (e: MouseEvent, row: FileItem) => {
+  e.preventDefault()
+  e.stopPropagation()
+  emit('contextmenu', e, row)
 }
 
 const onTileContextmenu = (e: MouseEvent, row: FileItem) => {
@@ -244,6 +301,7 @@ watch(
 }
 
 .grid-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -257,6 +315,37 @@ watch(
     background 0.15s,
     border-color 0.15s,
     box-shadow 0.15s;
+}
+
+/* 移动端浮在缩略图上的选择框与更多按钮 */
+.tile-select,
+.tile-more {
+  position: absolute;
+  top: 2px;
+  z-index: 2;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--app-panel);
+  border: 1px solid var(--app-border);
+  box-shadow: var(--app-shadow);
+  color: var(--app-text);
+}
+
+.tile-select {
+  left: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tile-more {
+  right: 2px;
+}
+
+.tile-select :deep(.el-checkbox) {
+  height: auto;
+  margin-right: 0;
 }
 
 .grid-tile:hover {
@@ -352,5 +441,34 @@ watch(
 :deep(.el-loading-mask) {
   background: var(--app-mask-bg) !important;
   border-radius: 8px;
+}
+
+/* ---- 移动端网格：两列以上紧凑网格，触屏交互由移动端逻辑接管 ---- */
+@media (width <= 768px) {
+  .file-grid {
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 10px;
+    padding: 10px;
+    border-radius: 10px;
+  }
+
+  .grid-tile {
+    padding: 6px;
+    gap: 6px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .tile-name {
+    font-size: 14px;
+  }
+
+  /* 失效标签避开左上复选框/右上更多按钮，居中显示 */
+  .grid-tile.is-broken .tile-broken-tag {
+    top: 6px;
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
 }
 </style>
