@@ -68,13 +68,17 @@ async function handleLogin() {
 <style scoped>
 .login-container {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 24px 16px;
+  overflow-y: auto;
 }
 
 .login-card {
-  width: 380px;
+  width: 100%;
+  max-width: 380px;
   padding: 40px 36px;
   background: var(--app-panel);
   border: 1px solid var(--app-border);
@@ -113,5 +117,30 @@ async function handleLogin() {
   text-align: center;
   color: #f56c6c;
   font-size: 13px;
+}
+
+@media (width <= 768px) {
+  .login-container {
+    padding: 16px;
+    padding-top: calc(16px + env(safe-area-inset-top));
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .login-card {
+    padding: 28px 20px;
+    border-radius: 10px;
+  }
+
+  .login-header {
+    margin-bottom: 24px;
+  }
+
+  .login-header h2 {
+    font-size: 22px;
+  }
+
+  .login-btn {
+    min-height: 44px;
+  }
 }
 </style>

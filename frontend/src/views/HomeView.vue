@@ -25,33 +25,37 @@
         @batch-rename="showRenameDialogFromSelection"
         @cancel-selection="handleCancelSelection"
       >
-      <template #extra>
-        <template v-for="item in fileStore.selectedFileInfos" :key="item">
-          <el-tooltip placement="top" :show-after="300">
-            <template #content>
-              <div style="line-height: 1.8">
-                <div><strong>名称：</strong>{{ item.name }}</div>
-                <div><strong>路径：</strong>{{ item.path }}</div>
-                <div><strong>类型：</strong>{{ item.isDirectory ? '文件夹' : '文件' }}</div>
-                <div v-if="!item.isDirectory"><strong>大小：</strong>{{ formatSize(item.size) }}</div>
-                <div><strong>修改时间：</strong>{{ formatTime(item.modified) }}</div>
-                <div v-if="item.broken"><strong>状态：</strong><span style="color: #f56c6c">符号链接，目标不存在</span></div>
-              </div>
-            </template>
-            <el-tag
-              style="margin-right: 4px; margin-bottom: 4px"
-              :type="item.isDirectory ? 'primary': 'info'"
-              size="small"
-              effect="plain"
-              closable
-              @close="removeSelectedFile(item)"
-            >
-              {{ item.name }} {{ item.isDirectory ? '(文件夹)' : '' }}
-            </el-tag>
-          </el-tooltip>
+        <template #extra>
+          <template v-for="item in fileStore.selectedFileInfos" :key="item">
+            <el-tooltip placement="top" :show-after="300">
+              <template #content>
+                <div style="line-height: 1.8">
+                  <div><strong>名称：</strong>{{ item.name }}</div>
+                  <div><strong>路径：</strong>{{ item.path }}</div>
+                  <div><strong>类型：</strong>{{ item.isDirectory ? '文件夹' : '文件' }}</div>
+                  <div v-if="!item.isDirectory">
+                    <strong>大小：</strong>{{ formatSize(item.size) }}
+                  </div>
+                  <div><strong>修改时间：</strong>{{ formatTime(item.modified) }}</div>
+                  <div v-if="item.broken">
+                    <strong>状态：</strong><span style="color: #f56c6c">符号链接，目标不存在</span>
+                  </div>
+                </div>
+              </template>
+              <el-tag
+                style="margin-right: 4px; margin-bottom: 4px"
+                :type="item.isDirectory ? 'primary' : 'info'"
+                size="small"
+                effect="plain"
+                closable
+                @close="removeSelectedFile(item)"
+              >
+                {{ item.name }} {{ item.isDirectory ? '(文件夹)' : '' }}
+              </el-tag>
+            </el-tooltip>
+          </template>
         </template>
-      </template>
-    </Toolbar>
+      </Toolbar>
     </div>
 
     <FileTable
@@ -122,7 +126,15 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, onUnmounted } from 'vue'
 import { useFileStore } from '@/stores/file'
-import { getFiles, createFolder as createFolderApi, createFile as createFileApi, batchDeleteFiles, renameFile, getDirSize, downloadFile } from '@/api/file'
+import {
+  getFiles,
+  createFolder as createFolderApi,
+  createFile as createFileApi,
+  batchDeleteFiles,
+  renameFile,
+  getDirSize,
+  downloadFile,
+} from '@/api/file'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useFileProgress } from '@/composables/useFileProgress'
 import { useFileSort } from '@/composables/useFileSort'
@@ -174,8 +186,14 @@ const bulkActionViews = computed<BulkActionView[]>(() =>
 )
 
 const contextMenu = useContextMenu()
-const { contextMenuVisible, contextMenuX, contextMenuY, contextMenuRow, onRowContextmenu, closeContextMenu } =
-  contextMenu
+const {
+  contextMenuVisible,
+  contextMenuX,
+  contextMenuY,
+  contextMenuRow,
+  onRowContextmenu,
+  closeContextMenu,
+} = contextMenu
 
 // FileTable ref
 const fileTableRef = ref<InstanceType<typeof FileTable>>()
@@ -475,9 +493,21 @@ onUnmounted(() => {
 <style scoped>
 .file-manager {
   height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   padding: 16px 20px;
   background: transparent;
+}
+
+.file-manager > :first-child {
+  flex-shrink: 0;
+}
+
+@media (width <= 768px) {
+  .file-manager {
+    padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right))
+      calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  }
 }
 </style>

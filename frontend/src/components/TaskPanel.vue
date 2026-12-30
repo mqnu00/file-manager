@@ -2,7 +2,12 @@
   <div class="task-panel" :class="{ 'task-panel--collapsed': collapsed }">
     <!-- 折叠态：始终显示徽章 -->
     <div v-if="collapsed" class="task-badge" @click="collapsed = false">
-      <el-badge :value="runningCount" :max="99" :hidden="runningCount === 0" class="task-badge__item">
+      <el-badge
+        :value="runningCount"
+        :max="99"
+        :hidden="runningCount === 0"
+        class="task-badge__item"
+      >
         <el-button circle size="small" class="task-badge__btn">
           <el-icon :size="16"><List /></el-icon>
         </el-button>
@@ -19,16 +24,10 @@
         </el-button>
       </div>
 
-      <div v-if="visibleTasks.length === 0" class="task-panel__empty">
-        暂无后台任务
-      </div>
+      <div v-if="visibleTasks.length === 0" class="task-panel__empty">暂无后台任务</div>
 
       <TransitionGroup name="task-item">
-        <div
-          v-for="task in visibleTasks"
-          :key="task.id"
-          class="task-card"
-        >
+        <div v-for="task in visibleTasks" :key="task.id" class="task-card">
           <div class="task-card__header">
             <el-icon class="task-card__icon" :size="16">
               <Files v-if="task.type === 'compress'" />
@@ -39,29 +38,25 @@
                 压缩 {{ (task.metadata as any).names?.length || 0 }} 项
               </template>
               <template v-else>
-                移动 {{ (task.metadata as any).sourceNames?.length || 0 }} 项到 {{ (task.metadata as any).targetPath }}
+                移动 {{ (task.metadata as any).sourceNames?.length || 0 }} 项到
+                {{ (task.metadata as any).targetPath }}
               </template>
             </span>
           </div>
 
           <div class="task-card__body">
             <div class="task-card__phase">
-              <el-tag
-                :type="phaseTagType(task)"
-                size="small"
-                effect="plain"
-              >
+              <el-tag :type="phaseTagType(task)" size="small" effect="plain">
                 {{ phaseLabel(task) }}
               </el-tag>
             </div>
 
-            <el-progress
-              :percentage="task.progress"
-              :stroke-width="6"
-              :show-text="false"
-            />
+            <el-progress :percentage="task.progress" :stroke-width="6" :show-text="false" />
 
-            <div v-if="task.speed > 0 && (task.phase === 'copy' || task.phase === 'compress')" class="task-card__speed">
+            <div
+              v-if="task.speed > 0 && (task.phase === 'copy' || task.phase === 'compress')"
+              class="task-card__speed"
+            >
               {{ formatSpeed(task.speed) }}
             </div>
 
@@ -71,7 +66,11 @@
           </div>
 
           <div class="task-card__footer">
-            <template v-if="(task.phase === 'copy' || task.phase === 'compress') && task.status !== 'cancelling'">
+            <template
+              v-if="
+                (task.phase === 'copy' || task.phase === 'compress') && task.status !== 'cancelling'
+              "
+            >
               <el-button size="small" type="danger" text @click="handleCancel(task.id)">
                 取消
               </el-button>
@@ -292,5 +291,37 @@ function handleCancel(taskId: string): void {
 .task-item-leave-to {
   opacity: 0;
   transform: translateX(40px);
+}
+
+@media (width <= 768px) {
+  .task-panel {
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    left: 8px;
+    width: auto;
+    max-width: none;
+  }
+
+  .task-panel--collapsed {
+    left: auto;
+    width: auto;
+  }
+
+  .task-badge {
+    padding: 6px 14px 6px 6px;
+  }
+
+  .task-badge__btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .task-panel__header {
+    padding: 8px 10px;
+  }
+
+  .task-card {
+    padding: 12px;
+  }
 }
 </style>

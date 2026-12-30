@@ -1,13 +1,16 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import Toolbar from './Toolbar.vue'
 
-vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+const { mockedSetTheme, routerPush } = vi.hoisted(() => ({
+  mockedSetTheme: vi.fn(),
+  routerPush: vi.fn(),
 }))
 
-const { mockedSetTheme } = vi.hoisted(() => ({ mockedSetTheme: vi.fn() }))
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: routerPush }),
+}))
 
 vi.mock('@/composables/useTheme', () => ({
   useTheme: () => ({
@@ -30,6 +33,8 @@ function mountToolbar(overrides: Record<string, unknown> = {}) {
       isSingleFileSelected: false,
       selectedHasFolder: false,
       bulkActions: [],
+      searchQuery: '',
+      matchCount: 0,
       ...overrides,
     },
   })
@@ -168,5 +173,52 @@ describe('Toolbar.vue', () => {
     const select = wrapper.findAllComponents({ name: 'ElSelect' })[1]
     select.vm.$emit('update:model-value', 'cyber')
     expect(mockedSetTheme).toHaveBeenCalledWith('cyber')
+  })
+})
+
+describe('Toolbar.vue 移动端', () => {
+  const originalWidth = window.innerWidth
+
+  function setWidth(width: number) {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: width,
+    })
+  }
+
+  afterEach(() => {
+    setWidth(originalWidth)
+  })
+
+  function mountMobileToolbar() {
+    setWidth(390)
+    return mountToolbar()
+  }
+
+  function moreDropdown(wrapper: ReturnType<typeof mountToolbar>) {
+    const dropdowns = wrapper.findAllComponents({ name: 'ElDropdown' })
+    // 第一个是「新增」下拉，最后一个是移动端「更多」下拉
+    return dropdowns[dropdowns.length - 1]
+  }
+
+  it('移动端渲染「更多」入口，桌面端不渲染', () => {
+    expect(mountToolbar().find('.mobile-more').exists()).toBe(false)
+    const mobile = mountMobileToolbar()
+    expect(mobile.find('.mobile-more').exists()).toBe(true)
+  })
+
+  it('移动端通过「更多」菜单切换主题', async () => {
+    const wrapper = mountMobileToolbar()
+    moreDropdown(wrapper).vm.$emit('command', 'theme:cyber')
+    await nextTick()
+    expect(mockedSetTheme).toHaveBeenCalledWith('cyber')
+  })
+
+  it('移动端通过「更多」菜单跳转页面', async () => {
+    const wrapper = mountMobileToolbar()
+    moreDropdown(wrapper).vm.$emit('command', 'nav:/config')
+    await nextTick()
+    expect(routerPush).toHaveBeenCalledWith('/config')
   })
 })

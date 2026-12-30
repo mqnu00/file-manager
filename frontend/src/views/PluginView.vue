@@ -7,13 +7,13 @@
         busyAction ? `正在${busyAction.verb}插件「${busyAction.name}」，请勿进行其他操作…` : ''
       "
     >
-      <div style="padding-top: 10px; padding-left: 10px">
+      <div class="plugins-back">
         <el-button text class="back-btn" :disabled="busyAction !== null" @click="router.push('/')">
           <el-icon><ArrowLeft /></el-icon>
           返回
         </el-button>
       </div>
-      <div style="padding: 20px 36px">
+      <div class="plugins-body">
         <div class="plugins-header">
           <h3 class="plugins-title">插件管理</h3>
         </div>
@@ -25,92 +25,94 @@
               <el-tag size="small" type="info" round>{{ plugins.length }} 个已配置</el-tag>
             </div>
 
-            <el-table
-              v-if="plugins.length > 0"
-              :data="plugins"
-              stripe
-              style="width: 100%; margin-top: 12px"
-              empty-text="没有已配置的插件"
-            >
-              <el-table-column prop="name" label="插件名称" min-width="140" />
-              <el-table-column label="状态" width="100">
-                <template #default="{ row }">
-                  <el-tooltip
-                    v-if="row.compatible === false"
-                    :content="compatReason(row) || '不兼容当前环境'"
-                    placement="top"
-                  >
-                    <el-tag size="small" type="danger">不兼容</el-tag>
-                  </el-tooltip>
-                  <el-tooltip
-                    v-else-if="row.compatibilityWarning"
-                    :content="row.compatibilityWarning"
-                    placement="top"
-                  >
-                    <el-tag size="small" type="warning">兼容警告</el-tag>
-                  </el-tooltip>
-                  <el-tag v-else-if="row.enabled" size="small" type="success">已启用</el-tag>
-                  <el-tag v-else size="small" type="info">已禁用</el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="来源" width="100">
-                <template #default="{ row }">
-                  <el-tag v-if="row.local" size="small">本地开发</el-tag>
-                  <el-tag v-else size="small" type="info">npm 包</el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="前端入口" min-width="160">
-                <template #default="{ row }">
-                  <el-button
-                    v-if="row.frontendPage"
-                    size="small"
-                    text
-                    type="primary"
-                    @click="openPluginPage(row)"
-                  >
-                    进入前端
-                  </el-button>
-                  <el-tag v-else size="small" type="warning">无配置页</el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="操作" width="280" align="center">
-                <template #default="{ row }">
-                  <template v-if="row.enabled">
+            <div v-if="plugins.length > 0" class="table-scroll">
+              <el-table
+                :data="plugins"
+                stripe
+                class="installed-table"
+                style="width: 100%; margin-top: 12px"
+                empty-text="没有已配置的插件"
+              >
+                <el-table-column prop="name" label="插件名称" min-width="140" />
+                <el-table-column label="状态" width="100">
+                  <template #default="{ row }">
+                    <el-tooltip
+                      v-if="row.compatible === false"
+                      :content="compatReason(row) || '不兼容当前环境'"
+                      placement="top"
+                    >
+                      <el-tag size="small" type="danger">不兼容</el-tag>
+                    </el-tooltip>
+                    <el-tooltip
+                      v-else-if="row.compatibilityWarning"
+                      :content="row.compatibilityWarning"
+                      placement="top"
+                    >
+                      <el-tag size="small" type="warning">兼容警告</el-tag>
+                    </el-tooltip>
+                    <el-tag v-else-if="row.enabled" size="small" type="success">已启用</el-tag>
+                    <el-tag v-else size="small" type="info">已禁用</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="来源" width="100">
+                  <template #default="{ row }">
+                    <el-tag v-if="row.local" size="small">本地开发</el-tag>
+                    <el-tag v-else size="small" type="info">npm 包</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="前端入口" min-width="160">
+                  <template #default="{ row }">
                     <el-button
+                      v-if="row.frontendPage"
                       size="small"
-                      :disabled="busyAction !== null"
-                      @click="reloadPlugin(row)"
-                      >重载</el-button
+                      text
+                      type="primary"
+                      @click="openPluginPage(row)"
+                    >
+                      进入前端
+                    </el-button>
+                    <el-tag v-else size="small" type="warning">无配置页</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="280" align="center">
+                  <template #default="{ row }">
+                    <template v-if="row.enabled">
+                      <el-button
+                        size="small"
+                        :disabled="busyAction !== null"
+                        @click="reloadPlugin(row)"
+                        >重载</el-button
+                      >
+                      <el-button
+                        size="small"
+                        type="danger"
+                        :disabled="busyAction !== null"
+                        @click="confirmUnload(row)"
+                        >卸载</el-button
+                      >
+                    </template>
+                    <el-button
+                      v-else
+                      size="small"
+                      type="primary"
+                      :disabled="busyAction !== null || row.compatible === false"
+                      @click="handleLoad(row)"
+                      >加载</el-button
                     >
                     <el-button
+                      v-if="!row.local"
                       size="small"
                       type="danger"
+                      plain
                       :disabled="busyAction !== null"
-                      @click="confirmUnload(row)"
-                      >卸载</el-button
+                      @click="confirmDelete(row)"
                     >
+                      删除
+                    </el-button>
                   </template>
-                  <el-button
-                    v-else
-                    size="small"
-                    type="primary"
-                    :disabled="busyAction !== null || row.compatible === false"
-                    @click="handleLoad(row)"
-                    >加载</el-button
-                  >
-                  <el-button
-                    v-if="!row.local"
-                    size="small"
-                    type="danger"
-                    plain
-                    :disabled="busyAction !== null"
-                    @click="confirmDelete(row)"
-                  >
-                    删除
-                  </el-button>
-                </template>
-              </el-table-column>
-            </el-table>
+                </el-table-column>
+              </el-table>
+            </div>
 
             <el-empty v-else description="没有已配置的插件" :image-size="120" />
           </el-tab-pane>
@@ -219,7 +221,8 @@
                 v-model:page-size="pageSize"
                 :total="searchTotal"
                 :page-sizes="[20, 50, 100]"
-                layout="total, sizes, prev, pager, next"
+                :layout="isMobile ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
+                :pager-count="isMobile ? 5 : 7"
                 @current-change="fetchSearch"
                 @size-change="handleSizeChange"
               />
@@ -303,6 +306,7 @@ import {
 import { loadPluginFrontend, unloadPluginFrontend } from '@/pluginLoader'
 import { emitPluginsChanged } from '@/platform/fileOpen'
 import PluginVersionSelect from '@/components/PluginVersionSelect.vue'
+import { useMobile } from '@/composables/useMobile'
 
 /** 聚合插件的兼容性原因（宿主版本 + 依赖问题），用于不兼容标签的 tooltip */
 function compatReason(row: PluginInfo): string {
@@ -327,6 +331,7 @@ function compatReason(row: PluginInfo): string {
 }
 
 const router = useRouter()
+const { isMobile } = useMobile()
 const plugins = ref<PluginInfo[]>([])
 const activeTab = ref('installed')
 
@@ -873,6 +878,15 @@ function formatDate(dateStr: string): string {
   margin-bottom: 4px;
 }
 
+.plugins-back {
+  padding-top: 10px;
+  padding-left: 10px;
+}
+
+.plugins-body {
+  padding: 20px 36px;
+}
+
 .back-btn {
   color: var(--app-text-dim);
   padding: 4px 8px;
@@ -911,6 +925,10 @@ function formatDate(dateStr: string): string {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.table-scroll {
+  width: 100%;
 }
 
 .pagination-wrapper {
@@ -1035,5 +1053,85 @@ function formatDate(dateStr: string): string {
   color: #c9d1d9;
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+@media (width <= 768px) {
+  .plugins-container {
+    align-items: flex-start;
+    height: 100dvh;
+    padding: 8px;
+    padding-top: calc(8px + env(safe-area-inset-top));
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+
+  .plugins-card {
+    width: 100%;
+    border-radius: 10px;
+  }
+
+  .plugins-back {
+    padding: 8px 8px 0;
+  }
+
+  .plugins-body {
+    padding: 12px 12px 16px;
+  }
+
+  .plugins-title {
+    font-size: 18px;
+  }
+
+  .plugins-tabs :deep(.el-tabs__item) {
+    padding: 0 14px;
+    font-size: 15px;
+  }
+
+  .table-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .installed-table {
+    min-width: 700px;
+  }
+
+  .discover-options {
+    flex-wrap: wrap;
+  }
+
+  .search-result-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .result-action {
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
+
+  .result-name {
+    overflow-wrap: anywhere;
+  }
+
+  .result-desc {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pagination-wrapper {
+    overflow-x: auto;
+  }
+
+  .install-progress-header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .install-log {
+    height: 240px;
+  }
 }
 </style>

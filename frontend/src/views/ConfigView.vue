@@ -12,7 +12,10 @@
           <h3 class="config-title">系统配置</h3>
         </div>
 
-        <el-form label-width="130px" label-position="left">
+        <el-form
+          :label-width="isMobile ? 'auto' : '130px'"
+          :label-position="isMobile ? 'top' : 'left'"
+        >
           <el-divider content-position="left">
             <span class="divider-label">认证设置</span>
           </el-divider>
@@ -41,16 +44,18 @@
 
           <el-form-item label="npm 安装目录">
             <el-input v-model="form.pluginInstallDir" placeholder="~/.file-manager/node_modules" />
-            <div class="form-item-tip">npm 插件的统一安装路径，支持 ~ 表示用户目录。修改后新安装的插件将写入新目录。</div>
+            <div class="form-item-tip">
+              npm 插件的统一安装路径，支持 ~ 表示用户目录。修改后新安装的插件将写入新目录。
+            </div>
           </el-form-item>
 
           <el-form-item label="npm 镜像源">
             <div style="display: flex; flex-direction: column; gap: 8px; width: 100%">
-              <div style="display: flex; gap: 8px; align-items: center">
+              <div class="registry-row">
                 <el-input
                   v-model="form.npmRegistryUrl"
                   placeholder="https://registry.npmmirror.com"
-                  style="flex: 1"
+                  class="registry-input"
                 />
                 <el-button :loading="testingRegistry" @click="handleTestRegistry">
                   测试连通
@@ -59,10 +64,18 @@
               <div style="display: flex; align-items: center; gap: 8px">
                 <el-switch v-model="form.npmRegistryEnabled" />
                 <span style="font-size: 13px; color: var(--app-text-dim)">
-                  {{ form.npmRegistryEnabled ? '已启用（使用镜像源下载插件）' : '未启用（使用 npm 官方源）' }}
+                  {{
+                    form.npmRegistryEnabled
+                      ? '已启用（使用镜像源下载插件）'
+                      : '未启用（使用 npm 官方源）'
+                  }}
                 </span>
               </div>
-              <div v-if="registryTestResult" class="form-item-tip" :style="{ color: registryTestResult.ok ? '#67c23a' : '#f56c6c' }">
+              <div
+                v-if="registryTestResult"
+                class="form-item-tip"
+                :style="{ color: registryTestResult.ok ? '#67c23a' : '#f56c6c' }"
+              >
                 <template v-if="registryTestResult.ok">
                   ✓ 连通正常，延迟 {{ registryTestResult.latency }}ms
                 </template>
@@ -93,10 +106,12 @@
           </el-form-item>
 
           <el-form-item label="立即清理">
-            <div style="display: flex; flex-direction: row; gap: 10px;">
+            <div style="display: flex; flex-direction: row; gap: 10px">
               <el-button :loading="cleaning" @click="handleCleanLogs">执行清理</el-button>
               <div v-if="cleanResult !== null" class="form-item-tip">
-                {{ cleanResult > 0 ? `已清理 ${cleanResult} 个过期日志文件` : '没有过期的日志文件' }}
+                {{
+                  cleanResult > 0 ? `已清理 ${cleanResult} 个过期日志文件` : '没有过期的日志文件'
+                }}
               </div>
             </div>
           </el-form-item>
@@ -130,7 +145,8 @@
                 target="_blank"
                 rel="noopener"
                 class="about-link"
-              >{{ systemInfo.repoUrl }}</a>
+                >{{ systemInfo.repoUrl }}</a
+              >
               <span v-else class="form-item-tip">---</span>
             </div>
           </div>
@@ -140,7 +156,9 @@
             <div class="about-content">
               <div style="display: flex; flex-direction: column; gap: 8px; width: 100%">
                 <div style="display: flex; align-items: center; gap: 10px">
-                  <el-button :loading="checkingUpdate" @click="handleCheckUpdate">检测更新</el-button>
+                  <el-button :loading="checkingUpdate" @click="handleCheckUpdate"
+                    >检测更新</el-button
+                  >
                   <el-tag v-if="updateResult?.hasUpdate" type="warning" effect="dark" size="small">
                     可更新到 v{{ updateResult.latest }}
                   </el-tag>
@@ -153,14 +171,19 @@
                   <template v-if="updateResult.hasUpdate">
                     发现新版本 v{{ updateResult.latest }}（当前 v{{ updateResult.current }}）
                     <template v-if="updateResult.releaseUrl">
-                      · <a :href="updateResult.releaseUrl" target="_blank" rel="noopener" class="about-link">查看更新内容</a>
+                      ·
+                      <a
+                        :href="updateResult.releaseUrl"
+                        target="_blank"
+                        rel="noopener"
+                        class="about-link"
+                        >查看更新内容</a
+                      >
                     </template>
                     <br />
                     升级命令：<code class="update-cmd">npm i -g @mqn00/file-manager</code>
                   </template>
-                  <template v-else>
-                    ✓ 已是最新版本（v{{ updateResult.current }}）
-                  </template>
+                  <template v-else> ✓ 已是最新版本（v{{ updateResult.current }}） </template>
                 </div>
                 <div v-if="updateError" class="form-item-tip" style="color: #f56c6c">
                   ✗ 检测失败：{{ updateError }}
@@ -182,9 +205,11 @@ import { getConfig, updateConfig, cleanLogs, testRegistry, type AppConfig } from
 import { getSystemInfo, checkUpdate, type SystemInfo, type UpdateCheckResult } from '@/api/system'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
+import { useMobile } from '@/composables/useMobile'
 
 const router = useRouter()
 const auth = useAuthStore()
+const { isMobile } = useMobile()
 
 const config = reactive<Partial<AppConfig>>({})
 const saving = ref(false)
@@ -263,7 +288,9 @@ async function handleCleanLogs() {
   try {
     const res = await cleanLogs()
     cleanResult.value = res.deleted
-    ElMessage.success(res.deleted > 0 ? `已清理 ${res.deleted} 个过期日志文件` : '没有过期的日志文件')
+    ElMessage.success(
+      res.deleted > 0 ? `已清理 ${res.deleted} 个过期日志文件` : '没有过期的日志文件'
+    )
   } catch {
     ElMessage.error('清理失败')
   }
@@ -356,6 +383,7 @@ async function handleSave() {
 <style scoped>
 .config-container {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -386,6 +414,7 @@ async function handleSave() {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+
   /* 底部不留 padding：sticky 操作栏的约束盒到卡底，钉住时才能贴合卡底缘；
      内容末尾间距由 about-row 自带 margin 提供 */
   padding: 20px 36px 0;
@@ -423,6 +452,7 @@ async function handleSave() {
    sticky 钉在滚动区底部，滚至自然位置后随内容落位（不再悬浮）。
    背景用「面板复刻」变量：内置主题为卡片面板色，miku 等带背景图的主题
    覆盖为「视口坐标重铺背景 + 暗色叠加」，避免出现一整块纯色黑。 */
+
 /* margin-top 24px 与相邻表单项 18px 下边距折叠后取 24px，对齐 el-divider 分节间距节奏 */
 .form-actions {
   position: sticky;
@@ -435,6 +465,18 @@ async function handleSave() {
   background: var(--app-panel-replica, var(--app-panel));
   backdrop-filter: var(--app-blur);
   border-top: 1px solid var(--app-border);
+}
+
+.registry-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+}
+
+.registry-input {
+  flex: 1;
+  min-width: 0;
 }
 
 .form-item-tip {
@@ -492,5 +534,73 @@ async function handleSave() {
   color: var(--app-text-bright);
   font-family: monospace;
   font-size: 12px;
+}
+
+@media (width <= 768px) {
+  .config-container {
+    align-items: stretch;
+    padding: 8px;
+    padding-top: calc(8px + env(safe-area-inset-top));
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .config-card {
+    width: 100%;
+    border-radius: 10px;
+  }
+
+  .back-bar {
+    padding: 8px 8px 0;
+  }
+
+  .config-body {
+    padding: 12px 14px 0;
+  }
+
+  .config-header {
+    margin-bottom: 16px;
+  }
+
+  .config-title {
+    font-size: 18px;
+  }
+
+  .registry-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .registry-row .el-button {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .about-row {
+    flex-direction: column;
+    margin-bottom: 14px;
+  }
+
+  .about-label {
+    width: auto;
+    margin-bottom: 4px;
+    line-height: 1.4;
+  }
+
+  .form-actions {
+    gap: 8px;
+    margin-top: 16px;
+    padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .form-actions .el-button {
+    flex: 1;
+    min-height: 40px;
+    margin-left: 0;
+  }
+
+  :deep(.el-divider) {
+    margin: 16px 0;
+  }
 }
 </style>

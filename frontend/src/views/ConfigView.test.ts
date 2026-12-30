@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
 const routerReplace = vi.fn()
@@ -55,7 +55,11 @@ const fakeConfig = {
 beforeEach(() => {
   vi.clearAllMocks()
   mockedGetConfig.mockResolvedValue(JSON.parse(JSON.stringify(fakeConfig)))
-  mockedUpdateConfig.mockResolvedValue({ success: true, config: JSON.parse(JSON.stringify(fakeConfig)), sessionsCleared: false })
+  mockedUpdateConfig.mockResolvedValue({
+    success: true,
+    config: JSON.parse(JSON.stringify(fakeConfig)),
+    sessionsCleared: false,
+  })
   mockedCleanLogs.mockResolvedValue({ success: true, deleted: 3 })
   mockedGetSystemInfo.mockResolvedValue({
     version: '3.0.2',
@@ -104,7 +108,11 @@ describe('ConfigView.vue', () => {
   })
 
   it('保存后 sessionsCleared=true → 提示重新登录并跳转 /login', async () => {
-    mockedUpdateConfig.mockResolvedValue({ success: true, config: fakeConfig, sessionsCleared: true })
+    mockedUpdateConfig.mockResolvedValue({
+      success: true,
+      config: fakeConfig,
+      sessionsCleared: true,
+    })
     const wrapper = await mountView()
     await wrapper.get('input[placeholder="留空使用项目根目录"]').setValue('/new-data')
     await findButton(wrapper, '保存配置')!.trigger('click')
@@ -173,10 +181,44 @@ describe('ConfigView.vue 关于区块', () => {
   })
 
   it('检测更新失败 → 显示错误原因', async () => {
-    mockedCheckUpdate.mockRejectedValue({ response: { data: { error: 'npm registry request timed out' } } })
+    mockedCheckUpdate.mockRejectedValue({
+      response: { data: { error: 'npm registry request timed out' } },
+    })
     const wrapper = await mountView()
     await findButton(wrapper, '检测更新')!.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('检测失败：npm registry request timed out')
+  })
+})
+
+describe('ConfigView.vue 移动端', () => {
+  const originalWidth = window.innerWidth
+
+  function setWidth(width: number) {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: width,
+    })
+  }
+
+  afterEach(() => {
+    setWidth(originalWidth)
+  })
+
+  it('窄屏下表单标签改为顶部对齐', async () => {
+    setWidth(390)
+    const wrapper = await mountView()
+    const form = wrapper.findComponent({ name: 'ElForm' })
+    expect(form.props('labelPosition')).toBe('top')
+    expect(form.props('labelWidth')).toBe('auto')
+  })
+
+  it('宽屏下表单保持左侧标签', async () => {
+    setWidth(1024)
+    const wrapper = await mountView()
+    const form = wrapper.findComponent({ name: 'ElForm' })
+    expect(form.props('labelPosition')).toBe('left')
+    expect(form.props('labelWidth')).toBe('130px')
   })
 })

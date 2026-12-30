@@ -19,6 +19,13 @@ const { isCyber } = useTheme()
   box-sizing: border-box;
 }
 
+html {
+  height: 100%;
+
+  /* stylelint-disable-next-line property-no-vendor-prefix */
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   font-family:
     'Segoe UI',
@@ -35,6 +42,9 @@ body {
 #app {
   width: 100%;
   height: 100vh;
+
+  /* 移动端浏览器地址栏/工具栏会动态改变视口高度，dvh 避免底部被裁切 */
+  height: 100dvh;
   position: relative;
   z-index: 1;
 }
@@ -46,6 +56,7 @@ body {
   --app-bg: #f5f7fa;
   --app-panel: #fff;
   --app-panel-solid: #fff;
+
   /* 面板复刻背景：悬浮面板（如设置页吸底操作栏）用，需覆盖滚动经过的内容，
      且尽量复刻卡片表面观感。默认取 --app-panel；带背景图的主题（如 miku）
      应覆盖为「视口坐标重铺背景 + 暗色叠加」的完整 background 简写 */
@@ -565,5 +576,94 @@ html.cyber input:-webkit-autofill:focus {
   box-shadow: 0 0 0 1000px var(--app-input-bg) inset !important;
   -webkit-text-fill-color: var(--app-text-bright) !important;
   transition: background-color 5000s ease-in-out 0s;
+}
+
+/* ============================ 移动端适配 ============================ */
+
+/* 断点与 composables/useMobile.ts 的 MOBILE_BREAKPOINT 保持一致 */
+@media (width <= 768px) {
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+
+  /* 触控目标放大：Element Plus 默认 small 尺寸仅 24px 高，手指难以点中 */
+  .el-button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .el-button--small {
+    padding: 8px 12px;
+  }
+
+  .el-input__wrapper,
+  .el-select__wrapper {
+    min-height: 40px;
+  }
+
+  .el-input__inner,
+  .el-textarea__inner {
+    /* 16px 可避免 iOS Safari 聚焦输入框时自动放大页面 */
+    font-size: 16px;
+  }
+
+  .el-checkbox {
+    min-height: 36px;
+  }
+
+  .el-dropdown-menu__item {
+    min-height: 40px;
+    line-height: 40px;
+  }
+
+  .el-select-dropdown__item {
+    height: 40px;
+    line-height: 40px;
+  }
+
+  .el-tree-node__content {
+    height: 38px;
+  }
+
+  .el-pagination {
+    flex-wrap: wrap;
+    row-gap: 8px;
+    justify-content: center;
+  }
+
+  /* 对话框/弹窗/提示：宽度收窄到视口内，避免 300px/500px 固定宽度溢出 */
+  .el-dialog {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    margin: 12px auto !important;
+  }
+
+  .el-dialog__header {
+    padding: 16px 16px 8px;
+  }
+
+  .el-dialog__body {
+    padding: 12px 16px;
+  }
+
+  .el-dialog__footer {
+    padding: 12px 16px;
+  }
+
+  .el-message-box {
+    width: calc(100vw - 32px) !important;
+    max-width: calc(100vw - 32px) !important;
+  }
+
+  .el-message {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    min-width: 0 !important;
+  }
+
+  .search-popover-popper {
+    max-width: calc(100vw - 24px) !important;
+  }
 }
 </style>

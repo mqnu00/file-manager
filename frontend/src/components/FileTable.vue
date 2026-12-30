@@ -1,6 +1,7 @@
 <template>
-  <div class="file-list">
+  <div class="file-list" :class="{ 'file-list--mobile': isMobile }">
     <el-table
+      v-if="!isMobile"
       ref="tableRef"
       v-loading="loading"
       :data="files"
@@ -61,15 +62,99 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- 移动端：列表卡片布局，避免三列表格在窄屏被挤压 -->
+    <div v-else v-loading="loading" class="mobile-file-list">
+      <div v-if="files.length === 0 && !loading" class="mobile-empty">暂无文件</div>
+      <div
+        v-for="row in files"
+        :key="row.path"
+        class="mobile-file-row"
+        :class="{
+          'is-selected': selectedPaths.includes(row.path),
+          'is-broken': row.broken,
+        }"
+      >
+        <span class="mobile-file-check" @click.stop>
+          <el-checkbox
+            :model-value="selectedPaths.includes(row.path)"
+            :disabled="row.broken"
+            :aria-label="`选择 ${row.name}`"
+            @change="onMobileCheckChange(row, $event)"
+          />
+        </span>
+        <div class="mobile-file-main" @click="onFileNameClick(row)">
+          <el-icon :size="22" class="mobile-file-icon">
+            <Folder v-if="row.isDirectory" />
+            <Document v-else />
+          </el-icon>
+          <div class="mobile-file-info">
+            <span
+              :class="[
+                'file-name-text',
+                { 'is-folder': row.isDirectory && !row.broken, 'is-openable': isOpenable(row) },
+              ]"
+            >
+              <template v-if="searchQuery">
+                <span v-html="highlightMatch(row.name, searchQuery)"></span>
+              </template>
+              <template v-else>
+                {{ row.name }}
+              </template>
+            </span>
+            <div class="mobile-file-meta">
+              <el-tag v-if="row.broken" type="danger" size="small" effect="dark">
+                符号链接，目标不存在
+              </el-tag>
+              <template v-else>
+                <span v-if="!row.isDirectory">{{ formatSize(row.size) }}</span>
+                <span v-else-if="dirSizeTimeout[row.path]" class="timeout-text">计算超时</span>
+                <el-button
+                  v-else-if="!(row.path in dirSizeCache) && !dirSizeLoading[row.path]"
+                  size="small"
+                  type="primary"
+                  link
+                  class="mobile-size-btn"
+                  @click.stop="$emit('load-dir-size', row.path)"
+                >
+                  计算
+                </el-button>
+                <el-button
+                  v-else-if="dirSizeLoading[row.path]"
+                  size="small"
+                  link
+                  loading
+                  class="mobile-size-btn"
+                />
+                <span v-else>{{ formatSize(dirSizeCache[row.path]) }}</span>
+                <span class="mobile-meta-dot">·</span>
+                <span>{{ formatTime(row.modified) }}</span>
+              </template>
+            </div>
+          </div>
+        </div>
+        <el-button
+          class="mobile-file-more"
+          text
+          circle
+          :title="`更多操作：${row.name}`"
+          :aria-label="`更多操作：${row.name}`"
+          @click.stop="onMobileMore($event, row)"
+        >
+          <el-icon><MoreFilled /></el-icon>
+        </el-button>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { Folder, Document } from '@element-plus/icons-vue'
+import { ref, watch } from 'vue'
+import { Folder, Document, MoreFilled } from '@element-plus/icons-vue'
 import type { FileItem } from '@/types'
 import { formatSize, formatTime } from '@/utils/format'
 import { getFileOpenApi } from '@/platform/fileOpen'
+import { useMobile } from '@/composables/useMobile'
 import type { ElTable } from 'element-plus'
 
 /** 高亮搜索匹配的文本 */
@@ -80,7 +165,7 @@ const highlightMatch = (text: string, query: string): string => {
   return text.replace(regex, '<span class="search-highlight">$1</span>')
 }
 
-defineProps<{
+const props = defineProps<{
   files: FileItem[]
   loading: boolean
   dirSizeCache: Record<string, number>
@@ -96,7 +181,11 @@ const emit = defineEmits<{
   'load-dir-size': [path: string]
 }>()
 
+const { isMobile } = useMobile()
 const tableRef = ref<InstanceType<typeof ElTable>>()
+
+// 移动端勾选状态（桌面端由 el-table 管理，切换布局时保持最近一次选择）
+const selectedPaths = ref<string[]>([])
 
 // 文件打开注册表（平台挂载点）：插件注册 handler 声明"能打开哪些文件"。
 // 渲染期 isOpenable 依赖 handlers ref，插件注册/注销时自动重算 is-openable 标记；
@@ -133,11 +222,45 @@ const handleContextmenu = (row: FileItem, _index: number, e: MouseEvent) => {
 }
 
 const handleSelectionChange = (rows: FileItem[]) => {
-  emit(
-    'selectionChange',
-    rows.map((r) => r.path)
-  )
+  const paths = rows.map((r) => r.path)
+  selectedPaths.value = paths
+  emit('selectionChange', paths)
 }
+
+/** 移动端：复选框 change 事件 -> 切换选中 */
+const onMobileCheckChange = (row: FileItem, value: unknown) => {
+  toggleMobileSelection(row, Boolean(value))
+}
+
+/** 移动端：勾选/取消勾选单行 */
+const toggleMobileSelection = (row: FileItem, checked: boolean) => {
+  if (row.broken) return
+  const next = checked
+    ? Array.from(new Set([...selectedPaths.value, row.path]))
+    : selectedPaths.value.filter((p) => p !== row.path)
+  selectedPaths.value = next
+  emit('selectionChange', next)
+}
+
+/** 移动端：点击「更多」按钮复用右键菜单事件，由父级定位/弹出 */
+const onMobileMore = (e: MouseEvent, row: FileItem) => {
+  e.preventDefault()
+  e.stopPropagation()
+  emit('contextmenu', e, row)
+}
+
+// 列表刷新后清理已不存在的路径，避免残留选择导致批量操作落到旧文件
+watch(
+  () => props.files,
+  (files) => {
+    const valid = new Set(files.map((f) => f.path))
+    const next = selectedPaths.value.filter((p) => valid.has(p))
+    if (next.length !== selectedPaths.value.length) {
+      selectedPaths.value = next
+      emit('selectionChange', next)
+    }
+  }
+)
 
 defineExpose({ tableRef })
 </script>
@@ -145,6 +268,7 @@ defineExpose({ tableRef })
 <style scoped>
 .file-list {
   flex: 1;
+  min-height: 0;
   background: var(--app-panel);
   border-radius: 8px;
   padding: 16px;
@@ -188,6 +312,110 @@ defineExpose({ tableRef })
 .timeout-text {
   color: #f56c6c;
   font-size: 12px;
+}
+
+/* ---- 移动端列表卡片 ---- */
+.mobile-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 100%;
+}
+
+.mobile-empty {
+  padding: 48px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--app-text-dim);
+}
+
+.mobile-file-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 4px 10px 0;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: var(--app-accent-bg-subtle);
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+
+.mobile-file-row.is-selected {
+  border-color: var(--app-accent);
+  background: var(--app-accent-bg-hover);
+}
+
+.mobile-file-row.is-broken {
+  opacity: 0.8;
+}
+
+.mobile-file-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.mobile-file-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.mobile-file-icon {
+  flex-shrink: 0;
+  color: var(--app-accent);
+}
+
+.mobile-file-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mobile-file-info .file-name-text {
+  display: block;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mobile-file-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--app-text-dim);
+  line-height: 1.4;
+}
+
+.mobile-meta-dot {
+  opacity: 0.6;
+}
+
+.mobile-size-btn {
+  height: auto !important;
+  min-height: 24px !important;
+  padding: 0 !important;
+  font-size: 12px;
+}
+
+.mobile-file-more {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  color: var(--app-text-dim);
 }
 
 :deep(.el-table) {
@@ -235,10 +463,21 @@ defineExpose({ tableRef })
 }
 
 :deep(.search-highlight) {
-  background-color: rgba(255, 215, 0, 0.3);
+  background-color: rgb(255 215 0 / 30%);
   color: var(--app-text-bright);
   font-weight: 600;
   border-radius: 2px;
   padding: 0 1px;
+}
+
+@media (width <= 768px) {
+  .file-list {
+    padding: 8px;
+    border-radius: 10px;
+  }
+
+  .mobile-file-list {
+    gap: 6px;
+  }
 }
 </style>

@@ -1,7 +1,7 @@
 <template>
   <div class="toolbar">
     <div class="toolbar-top">
-      <div class="breadcrumb">
+      <div ref="breadcrumbRef" class="breadcrumb">
         <el-link class="breadcrumb-home" @click="$emit('navigate', -1)">
           <el-icon><HomeFilled /></el-icon>
         </el-link>
@@ -17,6 +17,7 @@
         <el-select
           :model-value="sortBy"
           size="small"
+          class="sort-select"
           @update:model-value="$emit('sort-change', $event)"
         >
           <template #prefix>
@@ -30,7 +31,7 @@
           <el-option label="大小" value="size" />
         </el-select>
         <el-dropdown trigger="click" @command="handleCreateCommand">
-          <el-button type="primary" size="small">
+          <el-button type="primary" size="small" class="create-btn">
             <el-icon><Plus /></el-icon>
             新增
             <el-icon class="el-icon--right"><ArrowDown /></el-icon>
@@ -54,11 +55,12 @@
           placement="bottom"
           :width="340"
           trigger="click"
+          popper-class="search-popover-popper"
         >
           <template #reference>
-            <el-button size="small" class="search-btn">
+            <el-button size="small" class="search-btn" title="搜索" aria-label="搜索">
               <el-icon><Search /></el-icon>
-              搜索
+              <span class="btn-label">搜索</span>
             </el-button>
           </template>
           <div class="search-popover">
@@ -85,15 +87,21 @@
             <div class="search-shortcut-hint">快捷键 Ctrl + F · 按 Esc 关闭</div>
           </div>
         </el-popover>
-        <el-button size="small" @click="$emit('refresh')">
+        <el-button
+          size="small"
+          class="refresh-btn"
+          title="刷新"
+          aria-label="刷新"
+          @click="$emit('refresh')"
+        >
           <el-icon><Refresh /></el-icon>
-          刷新
+          <span class="btn-label">刷新</span>
         </el-button>
         <el-select
           :model-value="activeTheme.name"
           size="small"
           style="width: 50px"
-          class="theme-toggle"
+          class="theme-toggle desktop-secondary"
           @update:model-value="setTheme"
         >
           <template #prefix>
@@ -109,26 +117,90 @@
           v-for="nav in navActions"
           :key="nav.id"
           size="small"
+          class="desktop-secondary"
           :title="nav.label"
+          :aria-label="nav.label"
           @click="router.push(nav.path)"
         >
           <el-icon><component :is="nav.icon || Monitor" /></el-icon>
         </el-button>
-        <el-button size="small" @click="router.push('/logs')">
+        <el-button
+          size="small"
+          class="desktop-secondary"
+          title="操作日志"
+          aria-label="操作日志"
+          @click="router.push('/logs')"
+        >
           <el-icon><Document /></el-icon>
         </el-button>
-        <el-button size="small" @click="router.push('/config')">
+        <el-button
+          size="small"
+          class="desktop-secondary"
+          title="系统配置"
+          aria-label="系统配置"
+          @click="router.push('/config')"
+        >
           <el-icon><Setting /></el-icon>
         </el-button>
-        <el-button size="small" @click="router.push('/plugins')">
+        <el-button
+          size="small"
+          class="desktop-secondary"
+          title="插件管理"
+          aria-label="插件管理"
+          @click="router.push('/plugins')"
+        >
           <el-icon><Operation /></el-icon>
         </el-button>
+        <el-dropdown
+          v-if="isMobile"
+          class="mobile-more"
+          trigger="click"
+          @command="handleMoreCommand"
+        >
+          <el-button size="small" title="更多" aria-label="更多">
+            <el-icon><MoreFilled /></el-icon>
+            <span class="btn-label">更多</span>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item
+                v-for="t in themes"
+                :key="`theme-${t.name}`"
+                :command="`theme:${t.name}`"
+                :disabled="t.name === activeTheme.name"
+              >
+                主题：{{ t.label }}{{ t.name === activeTheme.name ? '（当前）' : '' }}
+              </el-dropdown-item>
+              <el-dropdown-item
+                v-for="nav in navActions"
+                :key="`nav-${nav.id}`"
+                :command="`nav:${nav.path}`"
+                divided
+              >
+                <el-icon><component :is="nav.icon || Monitor" /></el-icon>
+                {{ nav.label }}
+              </el-dropdown-item>
+              <el-dropdown-item command="nav:/logs" divided>
+                <el-icon><Document /></el-icon>
+                操作日志
+              </el-dropdown-item>
+              <el-dropdown-item command="nav:/config">
+                <el-icon><Setting /></el-icon>
+                系统配置
+              </el-dropdown-item>
+              <el-dropdown-item command="nav:/plugins">
+                <el-icon><Operation /></el-icon>
+                插件管理
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </div>
 
     <div v-if="selectedCount > 0" class="bulk-actions">
-      <div style="display: flex; flex-direction: column; gap: 10px;">
-        <div>
+      <div class="bulk-actions-inner">
+        <div class="bulk-actions-buttons">
           <span class="bulk-actions-count"
             >已选择 <strong>{{ selectedCount }}</strong> 项</span
           >
@@ -149,11 +221,7 @@
           >
             {{ action.label }}
           </el-button>
-          <el-button
-            v-if="selectedCount === 1"
-            size="small"
-            @click="$emit('batch-rename')"
-          >
+          <el-button v-if="selectedCount === 1" size="small" @click="$emit('batch-rename')">
             <el-icon><Edit /></el-icon>
             重命名
           </el-button>
@@ -202,15 +270,19 @@ import {
   Plus,
   DocumentAdd,
   Search,
+  MoreFilled,
 } from '@element-plus/icons-vue'
 import { useTheme } from '@/composables/useTheme'
+import { useMobile } from '@/composables/useMobile'
 import type { BulkActionView } from '@/pluginActions'
 import { useNavActions } from '@/pluginNav'
 
 const router = useRouter()
 const { themes, activeTheme, setTheme } = useTheme()
 const { actions: navActions } = useNavActions()
+const { isMobile } = useMobile()
 
+const breadcrumbRef = ref<HTMLElement>()
 const searchPopoverRef = ref()
 const searchPopoverVisible = ref(false)
 const searchInputRef = ref()
@@ -255,6 +327,26 @@ const handleCreateCommand = (command: string) => {
     emit('create-folder')
   }
 }
+
+/** 移动端「更多」菜单：主题切换 + 页面导航 */
+const handleMoreCommand = (command: string) => {
+  if (command.startsWith('theme:')) {
+    setTheme(command.slice('theme:'.length))
+  } else if (command.startsWith('nav:')) {
+    router.push(command.slice('nav:'.length))
+  }
+}
+
+// 路径较深时面包屑横向滚动，自动滚到最右显示当前目录
+watch(
+  () => props.breadcrumbParts,
+  async () => {
+    await nextTick()
+    const el = breadcrumbRef.value
+    if (el) el.scrollLeft = el.scrollWidth
+  },
+  { deep: true, immediate: true }
+)
 
 const closeSearchPopover = () => {
   searchPopoverVisible.value = false
@@ -382,5 +474,139 @@ defineExpose({ openSearchPopover })
   font-size: 11px;
   color: var(--app-text-dim);
   text-align: right;
+}
+
+/* 桌面端默认不显示移动端「更多」入口 */
+.mobile-more {
+  display: none;
+}
+
+.sort-select {
+  width: 110px;
+}
+
+/*
+ * 移动端：面包屑与操作区分两行。
+ * 操作区只保留排序 / 新增 / 搜索 / 刷新 / 更多，其余入口收进「更多」菜单；
+ * 搜索与刷新在窄屏下仅显示图标以节省横向空间。
+ */
+@media (width <= 768px) {
+  .toolbar {
+    margin-bottom: 8px;
+  }
+
+  .toolbar-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+  }
+
+  .breadcrumb {
+    min-width: 0;
+    gap: 6px;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .breadcrumb::-webkit-scrollbar {
+    display: none;
+  }
+
+  .breadcrumb > * {
+    flex-shrink: 0;
+  }
+
+  .breadcrumb-home {
+    font-size: 20px;
+  }
+
+  .separator {
+    margin: 0 -2px;
+  }
+
+  .actions {
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .actions > * {
+    flex-shrink: 0;
+  }
+
+  .desktop-secondary {
+    display: none !important;
+  }
+
+  .mobile-more {
+    display: inline-flex;
+  }
+
+  .sort-select {
+    width: 104px;
+  }
+
+  .theme-toggle {
+    margin-left: 0;
+  }
+
+  .bulk-actions {
+    align-items: stretch;
+    margin: 8px 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+  }
+
+  .bulk-actions-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .bulk-actions-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .bulk-actions-count {
+    width: 100%;
+    margin-right: 0;
+    margin-bottom: 2px;
+  }
+
+  .bulk-actions-buttons :deep(.el-button) {
+    margin-left: 0;
+  }
+
+  .search-shortcut-hint {
+    display: none;
+  }
+}
+
+@media (width <= 420px) {
+  .btn-label {
+    display: none;
+  }
+
+  .create-btn .btn-label {
+    display: inline;
+  }
+
+  .actions :deep(.el-button) {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
 }
 </style>

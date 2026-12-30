@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
 vi.mock('vue-router', () => ({
@@ -24,7 +24,12 @@ beforeEach(() => {
   mockedGetLogs.mockResolvedValue({
     logs: [
       { time: '2026-08-11 01:23:45 UTC', level: 'INFO', action: 'login', detail: '登录成功' },
-      { time: '2026-08-11 02:00:00 UTC', level: 'ERROR', action: 'delete', detail: '删除失败: EACCES' },
+      {
+        time: '2026-08-11 02:00:00 UTC',
+        level: 'ERROR',
+        action: 'delete',
+        detail: '删除失败: EACCES',
+      },
     ],
     total: 2,
   })
@@ -94,5 +99,36 @@ describe('LogsView.vue', () => {
     const wrapper = await mountView()
     expect(wrapper.text()).not.toContain('登录成功')
     expect(wrapper.text()).toContain('Total 0')
+  })
+})
+
+describe('LogsView.vue 移动端', () => {
+  const originalWidth = window.innerWidth
+
+  function setWidth(width: number) {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: width,
+    })
+  }
+
+  afterEach(() => {
+    setWidth(originalWidth)
+  })
+
+  it('窄屏分页省略每页条数并减少页码按钮', async () => {
+    setWidth(390)
+    const wrapper = await mountView()
+    const pagination = wrapper.getComponent({ name: 'ElPagination' })
+    expect(pagination.props('layout')).toBe('total, prev, pager, next')
+    expect(pagination.props('pagerCount')).toBe(5)
+  })
+
+  it('宽屏分页保留每页条数选择', async () => {
+    setWidth(1024)
+    const wrapper = await mountView()
+    const pagination = wrapper.getComponent({ name: 'ElPagination' })
+    expect(pagination.props('layout')).toContain('sizes')
   })
 })

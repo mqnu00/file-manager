@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import FileTable from './FileTable.vue'
@@ -168,11 +168,17 @@ describe('FileTable.vue', () => {
 
   it('handler.isOpenable 与 canOpen 分离：无映射但可打开的文件不标蓝、点击可触发 open', async () => {
     const open = vi.fn()
-    const handlerFile: FileItem = { name: 'data.xyz', path: 'data.xyz', isDirectory: false, size: 100, modified: '' }
+    const handlerFile: FileItem = {
+      name: 'data.xyz',
+      path: 'data.xyz',
+      isDirectory: false,
+      size: 100,
+      modified: '',
+    }
     getFileOpenApi().register({
       id: 'default-viewer',
       canOpen: (f: FileItem) => !f.isDirectory,
-      isOpenable: (f: FileItem) => f.name.endsWith('.txt'),  // 只标记 .txt
+      isOpenable: (f: FileItem) => f.name.endsWith('.txt'), // 只标记 .txt
       open,
     })
     const files: FileItem[] = [
@@ -202,5 +208,77 @@ describe('FileTable.vue', () => {
     const wrapper = await mountTable()
     const fileName = wrapper.findAll('.file-name-text').find((w) => w.text() === 'a.txt')
     expect(fileName!.classes()).toContain('is-openable')
+  })
+})
+
+describe('FileTable.vue 移动端', () => {
+  const originalWidth = window.innerWidth
+
+  function setWidth(width: number) {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: width,
+    })
+  }
+
+  afterEach(() => {
+    setWidth(originalWidth)
+  })
+
+  it('窄屏渲染移动端卡片列表，不渲染桌面表格', async () => {
+    setWidth(390)
+    const wrapper = await mountTable()
+    expect(wrapper.find('.mobile-file-list').exists()).toBe(true)
+    expect(wrapper.find('.el-table').exists()).toBe(false)
+    expect(wrapper.findAll('.mobile-file-row')).toHaveLength(2)
+    expect(wrapper.text()).toContain('docs')
+    expect(wrapper.text()).toContain('a.txt')
+    expect(wrapper.text()).toContain('2.00 KB')
+  })
+
+  it('移动端点击文件夹主区域触发 open', async () => {
+    setWidth(390)
+    const wrapper = await mountTable()
+    const main = wrapper.findAll('.mobile-file-main')[0]
+    await main.trigger('click')
+    expect(wrapper.emitted('open')?.[0]).toEqual(['docs'])
+  })
+
+  it('移动端复选框勾选/取消触发 selectionChange', async () => {
+    setWidth(390)
+    const wrapper = await mountTable()
+    const checkbox = wrapper.findAll('.mobile-file-row input[type="checkbox"]')[1]
+    await checkbox.setValue(true)
+    expect(wrapper.emitted('selectionChange')?.[0]).toEqual([['a.txt']])
+    await checkbox.setValue(false)
+    expect(wrapper.emitted('selectionChange')?.[1]).toEqual([[]])
+  })
+
+  it('移动端点击更多按钮触发 contextmenu 事件并携带行数据', async () => {
+    setWidth(390)
+    const wrapper = await mountTable()
+    await wrapper.findAll('.mobile-file-more')[1].trigger('click')
+    const emitted = wrapper.emitted('contextmenu')
+    expect(emitted).toHaveLength(1)
+    expect(emitted?.[0]?.[1]).toMatchObject({ path: 'a.txt' })
+  })
+
+  it('移动端点击文件夹「计算」触发 load-dir-size', async () => {
+    setWidth(390)
+    const wrapper = await mountTable()
+    const calcBtn = wrapper
+      .findAll('.mobile-file-row button')
+      .find((b) => b.text().includes('计算'))
+    expect(calcBtn).toBeTruthy()
+    await calcBtn!.trigger('click')
+    expect(wrapper.emitted('load-dir-size')?.[0]).toEqual(['docs'])
+  })
+
+  it('宽屏仍渲染桌面表格', async () => {
+    setWidth(1024)
+    const wrapper = await mountTable()
+    expect(wrapper.find('.el-table').exists()).toBe(true)
+    expect(wrapper.find('.mobile-file-list').exists()).toBe(false)
   })
 })

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import type { PluginInfo } from '@/api/plugins'
 
@@ -24,10 +24,11 @@ vi.mock('@/pluginLoader', () => ({
 vi.mock('element-plus', async (importOriginal) => {
   const actual = await importOriginal<typeof import('element-plus')>()
   // ElMessageBox 既可作为函数调用 ElMessageBox({...})，也有 .alert/.confirm 静态方法
-  const mockMessageBox = Object.assign(
-    vi.fn().mockResolvedValue('confirm'),
-    { alert: vi.fn(), confirm: vi.fn().mockResolvedValue('confirm'), prompt: vi.fn() }
-  )
+  const mockMessageBox = Object.assign(vi.fn().mockResolvedValue('confirm'), {
+    alert: vi.fn(),
+    confirm: vi.fn().mockResolvedValue('confirm'),
+    prompt: vi.fn(),
+  })
   return {
     ...actual,
     ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
@@ -50,9 +51,33 @@ const mockedUnloadFrontend = vi.mocked(unloadPluginFrontend)
 const mockedConfirm = vi.mocked(ElMessageBox.confirm)
 
 const installedPlugins: PluginInfo[] = [
-  { name: 'smb', enabled: true, local: true, source: 'local', frontendPath: null, frontendPage: null, version: '1.2.0' },
-  { name: 'test', enabled: false, local: true, source: 'local', frontendPath: '/plugins-assets/test/frontend/index.js', frontendPage: null, version: '0.3.0' },
-  { name: 'abc', enabled: false, local: false, source: 'npm', frontendPath: null, frontendPage: null, version: '2.1.0' },
+  {
+    name: 'smb',
+    enabled: true,
+    local: true,
+    source: 'local',
+    frontendPath: null,
+    frontendPage: null,
+    version: '1.2.0',
+  },
+  {
+    name: 'test',
+    enabled: false,
+    local: true,
+    source: 'local',
+    frontendPath: '/plugins-assets/test/frontend/index.js',
+    frontendPage: null,
+    version: '0.3.0',
+  },
+  {
+    name: 'abc',
+    enabled: false,
+    local: false,
+    source: 'npm',
+    frontendPath: null,
+    frontendPage: null,
+    version: '2.1.0',
+  },
 ]
 
 beforeEach(() => {
@@ -100,7 +125,15 @@ describe('PluginView.vue', () => {
   })
 
   it('加载插件 → loadPlugin 调用 + 成功提示 + 有 frontendPath 时加载前端', async () => {
-    const loaded: PluginInfo = { name: 'test', enabled: true, local: true, source: 'local', frontendPath: '/plugins-assets/test/frontend/index.js', frontendPage: null, version: '0.3.0' }
+    const loaded: PluginInfo = {
+      name: 'test',
+      enabled: true,
+      local: true,
+      source: 'local',
+      frontendPath: '/plugins-assets/test/frontend/index.js',
+      frontendPage: null,
+      version: '0.3.0',
+    }
     mockedLoadPlugin.mockResolvedValue(loaded)
     const wrapper = await mountView()
     await rowButton(wrapper, 'test', '加载').trigger('click')
@@ -140,7 +173,15 @@ describe('PluginView.vue', () => {
   })
 
   it('重载：前端先清理 → 后端卸载+加载 → 重新加载前端', async () => {
-    const reloaded: PluginInfo = { name: 'smb', enabled: true, local: true, source: 'local', frontendPath: '/plugins-assets/smb/frontend/index.js', frontendPage: '/plugin/smb', version: '1.2.0' }
+    const reloaded: PluginInfo = {
+      name: 'smb',
+      enabled: true,
+      local: true,
+      source: 'local',
+      frontendPath: '/plugins-assets/smb/frontend/index.js',
+      frontendPage: '/plugin/smb',
+      version: '1.2.0',
+    }
     mockedLoadPlugin.mockResolvedValue(reloaded)
     const wrapper = await mountView()
     await rowButton(wrapper, 'smb', '重载').trigger('click')
@@ -178,7 +219,15 @@ describe('PluginView.vue', () => {
 
   it('重载进行中：前端重装（loadPluginFrontend）完成前遮罩保持', async () => {
     let resolveFrontend!: () => void
-    const reloaded: PluginInfo = { name: 'smb', enabled: true, local: true, source: 'local', frontendPath: '/plugins-assets/smb/frontend/index.js', frontendPage: '/plugin/smb', version: '1.2.0' }
+    const reloaded: PluginInfo = {
+      name: 'smb',
+      enabled: true,
+      local: true,
+      source: 'local',
+      frontendPath: '/plugins-assets/smb/frontend/index.js',
+      frontendPage: '/plugin/smb',
+      version: '1.2.0',
+    }
     mockedLoadPlugin.mockResolvedValue(reloaded)
     mockedLoadFrontend.mockReturnValue(
       new Promise<void>((resolve) => {
@@ -310,5 +359,28 @@ describe('PluginView.vue', () => {
     await searchInput.trigger('keyup.enter')
     await flushPromises()
     expect(wrapper.findComponent({ name: 'ElPagination' }).exists()).toBe(false)
+  })
+})
+
+describe('PluginView.vue 移动端', () => {
+  const originalWidth = window.innerWidth
+
+  function setWidth(width: number) {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: width,
+    })
+  }
+
+  afterEach(() => {
+    setWidth(originalWidth)
+  })
+
+  it('窄屏已安装列表外层包裹横向滚动容器', async () => {
+    setWidth(390)
+    const wrapper = await mountView()
+    expect(wrapper.find('.table-scroll .installed-table').exists()).toBe(true)
+    expect(wrapper.find('.plugins-body').exists()).toBe(true)
   })
 })

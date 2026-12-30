@@ -99,7 +99,11 @@ const loadNode = async (node: LoadNode, resolve: (data: TreeNode[]) => void) => 
 }
 
 // 等待节点被注册到树中（父层加载完成后才会注册子节点）
-function waitForNodePresent(tree: InstanceType<typeof ElTree>, path: string, timeout = 5000): Promise<boolean> {
+function waitForNodePresent(
+  tree: InstanceType<typeof ElTree>,
+  path: string,
+  timeout = 5000
+): Promise<boolean> {
   return new Promise((resolve) => {
     const deadline = Date.now() + timeout
     const check = () => {
@@ -116,7 +120,11 @@ function waitForNodePresent(tree: InstanceType<typeof ElTree>, path: string, tim
 }
 
 // 等待节点完成懒加载（expand 后 loaded 置为 true）
-function waitForNodeLoaded(tree: InstanceType<typeof ElTree>, path: string, timeout = 5000): Promise<boolean> {
+function waitForNodeLoaded(
+  tree: InstanceType<typeof ElTree>,
+  path: string,
+  timeout = 5000
+): Promise<boolean> {
   return new Promise((resolve) => {
     const deadline = Date.now() + timeout
     const check = () => {
@@ -160,7 +168,7 @@ async function scrollNodeToCenter(path: string) {
   while (Date.now() < deadline) {
     nodeEl = treeEl.querySelector(`[data-key="${CSS.escape(normalized)}"]`) as HTMLElement | null
     if (nodeEl) break
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise((resolve) => setTimeout(resolve, 50))
   }
   if (!nodeEl) return
 
@@ -236,5 +244,21 @@ onMounted(() => {
 
 :deep(.el-input__inner) {
   cursor: pointer;
+}
+
+@media (width <= 768px) {
+  .tree-container {
+    max-height: 55vh;
+    padding: 4px;
+  }
+
+  :deep(.el-tree-node__content) {
+    height: 40px;
+  }
+
+  .tree-node {
+    font-size: 15px;
+    padding: 4px 0;
+  }
 }
 </style>
