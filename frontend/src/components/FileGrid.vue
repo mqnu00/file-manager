@@ -845,6 +845,16 @@ watch(
     setupObserver()
   }
 )
+
+/** 当前网格纵向滚动位置 */
+const getScrollTop = (): number => containerRef.value?.scrollTop ?? 0
+
+/** 设置网格纵向滚动位置（切换目录后回顶部 / 返回上级恢复位置） */
+const setScrollTop = (top: number): void => {
+  if (containerRef.value) containerRef.value.scrollTop = Math.max(0, top)
+}
+
+defineExpose({ getScrollTop, setScrollTop })
 </script>
 
 <style scoped>

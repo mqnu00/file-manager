@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { reactive } from 'vue'
+import { defineComponent, h, reactive } from 'vue'
 import type { FileItem } from '@/types'
+import { clearScrollPositions } from '@/utils/scrollMemory'
 
 vi.mock('@/api/file', () => ({
   getFiles: vi.fn(),
@@ -53,6 +54,9 @@ const dirB: FileItem = { name: 'dirb', path: '/dirb', isDirectory: true, size: 0
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
+  scrollState.tableTop = 0
+  scrollState.gridTop = 0
+  clearScrollPositions()
   // 清空存储：避免上个用例留下的路径记忆影响本次挂载
   sessionStorage.clear()
   localStorage.clear()
@@ -62,20 +66,64 @@ beforeEach(() => {
   mockedConfirm.mockResolvedValue('confirm')
 })
 
+// 列表/网格桩暴露滚动读写方法，记录父组件设置的滚动位置（初始模拟用户在列表中的滚动）
+const scrollState = { tableTop: 0, gridTop: 0 }
+
+const FileTableStub = defineComponent({
+  name: 'FileTable',
+  props: { files: { type: Array, default: () => [] } },
+  setup(props, { expose }) {
+    expose({
+      tableRef: { toggleRowSelection: vi.fn(), clearSelection: vi.fn() },
+      getScrollTop: () => scrollState.tableTop,
+      setScrollTop: (top: number) => {
+        scrollState.tableTop = top
+      },
+    })
+    return () =>
+      h(
+        'div',
+        { class: 'file-table-stub' },
+        (props.files as FileItem[]).map((f) =>
+          h('span', { key: f.path, class: 'file-row' }, f.name)
+        )
+      )
+  },
+})
+
+const FileGridStub = defineComponent({
+  name: 'FileGrid',
+  props: {
+    files: { type: Array, default: () => [] },
+    selectedPaths: { type: Array, default: () => [] },
+  },
+  emits: ['open', 'contextmenu', 'selectionChange'],
+  setup(props, { expose }) {
+    expose({
+      getScrollTop: () => scrollState.gridTop,
+      setScrollTop: (top: number) => {
+        scrollState.gridTop = top
+      },
+    })
+    return () =>
+      h(
+        'div',
+        { class: 'file-grid-stub' },
+        (props.files as FileItem[]).map((f) =>
+          h('span', { key: f.path, class: 'file-tile' }, f.name)
+        )
+      )
+  },
+})
+
 const stubs = {
-  Toolbar: { name: 'Toolbar', template: '<div class="toolbar-stub"><slot name="extra" /></div>' },
-  FileTable: {
-    name: 'FileTable',
-    props: ['files'],
-    template: '<div class="file-table-stub"><span v-for="f in files" :key="f.path" class="file-row">{{ f.name }}</span></div>',
+  Toolbar: {
+    name: 'Toolbar',
+    props: ['canGoUp'],
+    template: '<div class="toolbar-stub"><slot name="extra" /></div>',
   },
-  FileGrid: {
-    name: 'FileGrid',
-    props: ['files', 'selectedPaths'],
-    emits: ['open', 'contextmenu', 'selectionChange'],
-    template:
-      '<div class="file-grid-stub"><span v-for="f in files" :key="f.path" class="file-tile">{{ f.name }}</span></div>',
-  },
+  FileTable: FileTableStub,
+  FileGrid: FileGridStub,
   CreateFolderDialog: {
     name: 'CreateFolderDialog',
     props: ['modelValue', 'folderName'],
@@ -269,5 +317,134 @@ describe('HomeView.vue', () => {
     await flushPromises()
 
     expect(fileStore.selectedFiles).toEqual(['/dirb'])
+  })
+
+  it('进入子目录回顶部，点「上一级」回到父目录并恢复离开时的滚动位置', async () => {
+    mockedGetFiles.mockImplementation(async (p: string) => ({
+      path: p,
+      files: p === 'dirb' ? [fileA] : [dirB],
+    }))
+    const wrapper = await mountView()
+
+    // 目录 A（根）中滚动到 240，然后进入目录 B
+    scrollState.tableTop = 240
+    await wrapper.getComponent({ name: 'FileTable' }).vm.$emit('open', 'dirb')
+    await flushPromises()
+    expect(mockedGetFiles).toHaveBeenLastCalledWith('dirb')
+    expect(scrollState.tableTop).toBe(0)
+    // 有上级目录时「上一级」可用
+    expect(wrapper.getComponent({ name: 'Toolbar' }).props('canGoUp')).toBe(true)
+
+    // 在目录 B 滚动到 80，再点「上一级」回到 A
+    scrollState.tableTop = 80
+    await wrapper.getComponent({ name: 'Toolbar' }).vm.$emit('go-up')
+    await flushPromises()
+    expect(mockedGetFiles).toHaveBeenLastCalledWith('')
+    expect(scrollState.tableTop).toBe(240)
+    expect(wrapper.getComponent({ name: 'Toolbar' }).props('canGoUp')).toBe(false)
+  })
+
+  it('根目录点「上一级」不触发导航', async () => {
+    const wrapper = await mountView()
+    mockedGetFiles.mockClear()
+    await wrapper.getComponent({ name: 'Toolbar' }).vm.$emit('go-up')
+    await flushPromises()
+    expect(mockedGetFiles).not.toHaveBeenCalled()
+  })
+
+  it('同目录刷新（refresh）保持当前滚动位置', async () => {
+    const wrapper = await mountView()
+    scrollState.tableTop = 120
+    await wrapper.getComponent({ name: 'Toolbar' }).vm.$emit('refresh')
+    await flushPromises()
+    expect(mockedGetFiles).toHaveBeenCalledTimes(2)
+    expect(scrollState.tableTop).toBe(120)
+  })
+
+  it('面包屑返回上级同样恢复该目录的滚动位置', async () => {
+    mockedGetFiles.mockImplementation(async (p: string) => ({
+      path: p,
+      files: p === 'dirb' ? [fileA] : [dirB],
+    }))
+    const wrapper = await mountView()
+    scrollState.tableTop = 300
+    await wrapper.getComponent({ name: 'FileTable' }).vm.$emit('open', 'dirb')
+    await flushPromises()
+    expect(scrollState.tableTop).toBe(0)
+
+    await wrapper.getComponent({ name: 'Toolbar' }).vm.$emit('navigate', -1)
+    await flushPromises()
+    expect(scrollState.tableTop).toBe(300)
+  })
+
+  it('网格视图下同样：进入子目录回顶部、返回上级恢复滚动位置', async () => {
+    localStorage.setItem(STORAGE_KEY_VIEW_MODE, 'grid')
+    mockedGetFiles.mockImplementation(async (p: string) => ({
+      path: p,
+      files: p === 'dirb' ? [fileA] : [dirB],
+    }))
+    const wrapper = await mountView()
+
+    scrollState.gridTop = 150
+    await wrapper.getComponent({ name: 'FileGrid' }).vm.$emit('open', 'dirb')
+    await flushPromises()
+    expect(scrollState.gridTop).toBe(0)
+
+    scrollState.gridTop = 30
+    await wrapper.getComponent({ name: 'Toolbar' }).vm.$emit('go-up')
+    await flushPromises()
+    expect(scrollState.gridTop).toBe(150)
+  })
+
+  it('离开主页再返回（如查看图片后返回）：恢复原目录与离开时的滚动位置', async () => {
+    mockedGetFiles.mockImplementation(async (p: string) => ({
+      path: p,
+      files: p === 'dirb' ? [fileA] : [dirB],
+    }))
+    const first = await mountView()
+    scrollState.tableTop = 260
+    await first.getComponent({ name: 'FileTable' }).vm.$emit('open', 'dirb')
+    await flushPromises()
+    scrollState.tableTop = 70
+    first.unmount()
+    expect(sessionStorage.getItem(STORAGE_KEY_FILE_PATH)).toBe('dirb')
+
+    await mountView()
+    expect(mockedGetFiles).toHaveBeenLastCalledWith('dirb')
+    expect(scrollState.tableTop).toBe(70)
+  })
+
+  it('快速连续切换目录时，过期请求的响应不会覆盖新目录', async () => {
+    let resolveOld!: (v: { path: string; files: FileItem[] }) => void
+    let resolveNew!: (v: { path: string; files: FileItem[] }) => void
+    type Resp = { path: string; files: FileItem[] }
+    mockedGetFiles.mockResolvedValueOnce({ path: '', files: [dirB] })
+    mockedGetFiles.mockImplementationOnce(
+      () =>
+        new Promise<Resp>((resolve) => {
+          resolveOld = resolve
+        })
+    )
+    mockedGetFiles.mockImplementationOnce(
+      () =>
+        new Promise<Resp>((resolve) => {
+          resolveNew = resolve
+        })
+    )
+    const wrapper = await mountView()
+    const table = wrapper.getComponent({ name: 'FileTable' })
+    const store = useFileStore()
+
+    await table.vm.$emit('open', 'a')
+    await table.vm.$emit('open', 'b')
+    resolveNew({ path: 'b', files: [] })
+    await flushPromises()
+    expect(store.currentPath).toBe('b')
+
+    // 先发出的旧请求后返回：必须被丢弃，不覆盖新目录与列表
+    resolveOld({ path: 'a', files: [fileA] })
+    await flushPromises()
+    expect(store.currentPath).toBe('b')
+    expect(store.files).toEqual([])
   })
 })

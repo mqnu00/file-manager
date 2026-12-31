@@ -812,4 +812,16 @@ describe('FileGrid.vue 缩略图全屏预览', () => {
     expect(wrapper.emitted('contextmenu')).toHaveLength(1)
     wrapper.unmount()
   })
+
+  it('暴露网格滚动位置读写（切换目录回顶 / 返回上级恢复）', async () => {
+    const wrapper = await mountGrid()
+    const vm = wrapper.vm as unknown as { getScrollTop(): number; setScrollTop(top: number): void }
+    wrapper.element.scrollTop = 210
+    expect(vm.getScrollTop()).toBe(210)
+    vm.setScrollTop(15)
+    expect(wrapper.element.scrollTop).toBe(15)
+    vm.setScrollTop(-1)
+    expect(vm.getScrollTop()).toBe(0)
+    wrapper.unmount()
+  })
 })

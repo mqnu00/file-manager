@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import type { FileItem } from '@/types'
 
 export function useFileSort(getFiles: () => FileItem[], setFiles: (files: FileItem[]) => void) {
-  const sortBy = ref<'name' | 'type' | 'modified' | 'size'>('type')
+  const sortBy = ref<'name' | 'type' | 'modified' | 'size'>('name')
   const sortOrder = ref<'asc' | 'desc'>('asc')
 
   const handleSortChange = (val: any) => {

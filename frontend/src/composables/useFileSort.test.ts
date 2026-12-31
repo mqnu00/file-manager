@@ -30,14 +30,17 @@ function names(files: FileItem[]): string[] {
 }
 
 describe('useFileSort', () => {
-  it('默认按 type 排序：文件夹恒在前', () => {
+  it('默认按名称升序排序（文件夹在前）', () => {
     const { sort, files } = createCtx([
-      makeFile('a.txt', { size: 10 }),
-      makeFile('docs', { isDirectory: true }),
-      makeFile('b.txt'),
+      makeFile('b.md', { size: 10 }),
+      makeFile('zdir', { isDirectory: true }),
+      makeFile('a.txt'),
     ])
+    expect(sort.sortBy.value).toBe('name')
+    expect(sort.sortOrder.value).toBe('asc')
     sort.sortFiles()
-    expect(names(files)).toEqual(['docs', 'a.txt', 'b.txt'])
+    // 名称升序：a.txt < b.md；按 type 默认则 b.md（md）会排 a.txt（txt）前
+    expect(names(files)).toEqual(['zdir', 'a.txt', 'b.md'])
   })
 
   it('toggleSortOrder 后文件夹排后', () => {

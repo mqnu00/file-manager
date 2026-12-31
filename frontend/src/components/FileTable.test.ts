@@ -209,6 +209,20 @@ describe('FileTable.vue', () => {
     const fileName = wrapper.findAll('.file-name-text').find((w) => w.text() === 'a.txt')
     expect(fileName!.classes()).toContain('is-openable')
   })
+
+  it('桌面端暴露滚动位置读写（读写 el-table 内部滚动容器）', async () => {
+    const wrapper = await mountTable()
+    const vm = wrapper.vm as unknown as { getScrollTop(): number; setScrollTop(top: number): void }
+    const wrap = wrapper.find('.el-table__body-wrapper .el-scrollbar__wrap').element as HTMLElement
+    wrap.scrollTop = 180
+    expect(vm.getScrollTop()).toBe(180)
+    vm.setScrollTop(40)
+    expect(wrap.scrollTop).toBe(40)
+    expect(vm.getScrollTop()).toBe(40)
+    // 负数按 0 处理
+    vm.setScrollTop(-5)
+    expect(vm.getScrollTop()).toBe(0)
+  })
 })
 
 describe('FileTable.vue 移动端', () => {
@@ -280,5 +294,15 @@ describe('FileTable.vue 移动端', () => {
     const wrapper = await mountTable()
     expect(wrapper.find('.el-table').exists()).toBe(true)
     expect(wrapper.find('.mobile-file-list').exists()).toBe(false)
+  })
+
+  it('移动端暴露滚动位置读写（读写根容器）', async () => {
+    setWidth(390)
+    const wrapper = await mountTable()
+    const vm = wrapper.vm as unknown as { getScrollTop(): number; setScrollTop(top: number): void }
+    wrapper.element.scrollTop = 150
+    expect(vm.getScrollTop()).toBe(150)
+    vm.setScrollTop(20)
+    expect(wrapper.element.scrollTop).toBe(20)
   })
 })

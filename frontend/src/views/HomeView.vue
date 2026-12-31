@@ -13,7 +13,9 @@
         :search-query="searchQuery"
         :match-count="matchCount"
         :view-mode="viewMode"
+        :can-go-up="!!fileStore.currentPath"
         @navigate="navigateTo"
+        @go-up="navigateUp"
         @sort-change="handleSortChange"
         @toggle-sort="toggleSortOrder"
         @create-folder="showCreateFolderDialog"
@@ -76,6 +78,7 @@
     />
     <FileGrid
       v-else
+      ref="fileGridRef"
       :files="searchQuery ? filteredFiles : fileStore.files"
       :loading="fileStore.loading"
       :search-query="searchQuery"
@@ -137,7 +140,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, onUnmounted, nextTick } from 'vue'
 import { useFileStore } from '@/stores/file'
 import {
   getFiles,
@@ -166,6 +169,7 @@ import ContextMenu from '../components/ContextMenu.vue'
 import TaskPanel from '../components/TaskPanel.vue'
 import { FileItem, type FileViewMode } from '@/types/index.ts'
 import { STORAGE_KEY_FILE_PATH, STORAGE_KEY_VIEW_MODE } from '@/constants'
+import { getScrollPosition, saveScrollPosition } from '@/utils/scrollMemory'
 import { useBulkActions, type BulkActionView } from '@/pluginActions'
 
 const fileStore = useFileStore()
@@ -209,8 +213,9 @@ const {
   closeContextMenu,
 } = contextMenu
 
-// FileTable ref
+// FileTable / FileGrid ref（用于读写列表滚动位置）
 const fileTableRef = ref<InstanceType<typeof FileTable>>()
+const fileGridRef = ref<InstanceType<typeof FileGrid>>()
 
 // Toolbar ref
 const toolbarRef = ref<InstanceType<typeof Toolbar>>()
@@ -282,14 +287,70 @@ const navigateTo = (index: number) => {
   loadFiles(newPath)
 }
 
-const loadFiles = async (path: string = '') => {
+/** 规范化目录路径：去掉首尾斜杠（根目录为空串） */
+const normalizeDirPath = (path: string): string => path.replace(/^\/+|\/+$/g, '')
+
+/** 当前列表的纵向滚动位置（列表/网格、桌面/窄屏由子组件区分） */
+const getListScrollTop = (): number => {
+  if (viewMode.value === 'grid') return fileGridRef.value?.getScrollTop?.() ?? 0
+  return fileTableRef.value?.getScrollTop?.() ?? 0
+}
+
+/** 设置当前列表的纵向滚动位置 */
+const setListScrollTop = (top: number): void => {
+  const value = Math.max(0, top)
+  if (viewMode.value === 'grid') fileGridRef.value?.setScrollTop?.(value)
+  else fileTableRef.value?.setScrollTop?.(value)
+}
+
+/** target 是否为 from 的上级目录（含根目录）；用于区分「返回上级」与「进入子目录」 */
+const isParentPath = (target: string, from: string): boolean => {
+  if (!from) return false
+  if (!target) return true
+  return from.startsWith(target + '/')
+}
+
+/** 当前已渲染的目录（null 表示尚未加载），用于判断导航方向并记录离开目录时的滚动位置 */
+let renderedPath: string | null = null
+/** 导航请求序号：快速连续切换目录时丢弃过期响应，避免旧目录数据/滚动覆盖新目录 */
+let loadSeq = 0
+
+const loadFiles = async (path: string = '', options: { restoreScroll?: boolean } = {}) => {
+  const seq = ++loadSeq
+  const targetPath = normalizeDirPath(path)
+  const fromPath = renderedPath
+  const sameDir = fromPath !== null && targetPath === fromPath
+  // 离开当前目录：记住它的滚动位置，返回上级/回到主页时恢复（同目录刷新不覆盖记录）
+  if (fromPath !== null && !sameDir) {
+    saveScrollPosition(fromPath, getListScrollTop())
+  }
+  const goingUp = fromPath !== null && !sameDir && isParentPath(targetPath, fromPath)
+
   fileStore.setLoading(true)
   try {
     const res = await getFiles(path)
+    // 已有更新的导航请求：丢弃这次过期响应（数据和滚动位置都不动）
+    if (seq !== loadSeq) return
     fileStore.setFiles(res.files)
     fileStore.setCurrentPath(res.path)
     sortFiles()
+    renderedPath = normalizeDirPath(res.path)
+    // 等列表按新数据渲染完成后再设置滚动位置，避免内容高度还没更新（el-table 的数据更新是异步的）
+    await nextTick()
+    await nextTick()
+    if (sameDir) {
+      // 同目录刷新（重命名 / 删除等）：保持用户当前滚动位置
+      return
+    }
+    if (goingUp || (fromPath === null && options.restoreScroll)) {
+      // 返回上级 / 从查看页、设置页回到主页：恢复该目录上次离开时的位置
+      setListScrollTop(getScrollPosition(renderedPath) ?? 0)
+    } else {
+      // 进入子目录（或首次打开主页）：回到顶部
+      setListScrollTop(0)
+    }
   } catch (e: any) {
+    if (seq !== loadSeq) return
     // 临时记忆的路径已失效（目录被删除等）：回退根目录
     if (path && fileStore.files.length === 0) {
       loadFiles('')
@@ -297,7 +358,7 @@ const loadFiles = async (path: string = '') => {
     }
     ElMessage.error(e.response?.data?.message || '加载失败')
   } finally {
-    fileStore.setLoading(false)
+    if (seq === loadSeq) fileStore.setLoading(false)
   }
 }
 
@@ -307,6 +368,14 @@ const refresh = () => {
 
 const navigateInto = (path: string) => {
   loadFiles(path)
+}
+
+/** 回到上一级目录（已在根目录时不动作）；上级目录会恢复离开时的滚动位置 */
+const navigateUp = () => {
+  const current = fileStore.currentPath
+  if (!current) return
+  const idx = current.lastIndexOf('/')
+  loadFiles(idx === -1 ? '' : current.slice(0, idx))
 }
 
 const showCreateFolderDialog = () => {
@@ -490,14 +559,15 @@ const handleViewModeChange = (mode: FileViewMode) => {
 onMounted(() => {
   // 从其他页面返回主页时恢复上次查看的路径（用后即焚）；
   // 刷新不经过本流程（没有离开主页的写入），因此刷新始终从 storageRoot 开始
-  let savedPath = ''
+  let savedPath: string | null = null
   try {
-    savedPath = sessionStorage.getItem(STORAGE_KEY_FILE_PATH) ?? ''
+    savedPath = sessionStorage.getItem(STORAGE_KEY_FILE_PATH)
     sessionStorage.removeItem(STORAGE_KEY_FILE_PATH)
   } catch {
-    savedPath = ''
+    savedPath = null
   }
-  loadFiles(savedPath)
+  // 有离开时的路径记忆 = 从查看页/设置页返回：顺带恢复离开主页时的列表滚动位置
+  loadFiles(savedPath ?? '', { restoreScroll: savedPath !== null })
   taskStore.init()
 
   // 监听 Ctrl+F 快捷键打开搜索
@@ -521,6 +591,8 @@ onBeforeUnmount(() => {
   } catch {
     // sessionStorage 不可用，跳过记忆
   }
+  // 离开主页（进入查看页/设置页等）时记住当前目录的滚动位置，回来时恢复
+  if (renderedPath !== null) saveScrollPosition(renderedPath, getListScrollTop())
   // 移除键盘事件监听
   document.removeEventListener('keydown', handleKeydown)
 })

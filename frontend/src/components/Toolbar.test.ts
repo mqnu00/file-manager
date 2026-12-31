@@ -254,4 +254,19 @@ describe('Toolbar.vue 移动端', () => {
     await nextTick()
     expect(routerPush).toHaveBeenCalledWith('/config')
   })
+
+  it('「上一级」按钮：无上级时禁用，有上级时点击触发 go-up', async () => {
+    const rootWrapper = mountToolbar()
+    const rootBtn = rootWrapper.find('.up-btn')
+    expect(rootBtn.exists()).toBe(true)
+    expect(rootBtn.attributes('disabled')).toBeDefined()
+    await rootBtn.trigger('click')
+    expect(rootWrapper.emitted('go-up')).toBeUndefined()
+
+    const wrapper = mountToolbar({ canGoUp: true })
+    const btn = wrapper.find('.up-btn')
+    expect(btn.attributes('disabled')).toBeUndefined()
+    await btn.trigger('click')
+    expect(wrapper.emitted('go-up')).toHaveLength(1)
+  })
 })

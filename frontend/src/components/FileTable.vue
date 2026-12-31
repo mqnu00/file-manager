@@ -1,5 +1,5 @@
 <template>
-  <div class="file-list" :class="{ 'file-list--mobile': isMobile }">
+  <div ref="listRef" class="file-list" :class="{ 'file-list--mobile': isMobile }">
     <el-table
       v-if="!isMobile"
       ref="tableRef"
@@ -175,6 +175,7 @@ const emit = defineEmits<{
 }>()
 
 const { isMobile } = useMobile()
+const listRef = ref<HTMLElement>()
 const tableRef = ref<InstanceType<typeof ElTable>>()
 
 // 移动端勾选状态（桌面端由 el-table 管理，切换布局时保持最近一次选择）
@@ -236,7 +237,34 @@ watch(
   }
 )
 
-defineExpose({ tableRef })
+/**
+ * 桌面端 el-table 内部的纵向滚动容器（Element Plus 自带 el-scrollbar）。
+ * 注意：这里读取依赖 Element Plus 内部类名（.el-table__body-wrapper .el-scrollbar__wrap）；
+ * 写入走公开 API `ElTable.setScrollTop`。升级 Element Plus 后若表体结构变化，
+ * 读取可能拿不到（返回 0），届时需要按新版内部结构或表格暴露的滚动 API 调整。
+ */
+const getTableWrap = (): HTMLElement | null =>
+  (tableRef.value?.$el as HTMLElement | undefined)?.querySelector(
+    '.el-table__body-wrapper .el-scrollbar__wrap'
+  ) ?? null
+
+/** 当前列表纵向滚动位置（桌面端取 el-table 内部滚动，窄屏卡片取根容器） */
+const getScrollTop = (): number => {
+  if (isMobile.value) return listRef.value?.scrollTop ?? 0
+  return getTableWrap()?.scrollTop ?? 0
+}
+
+/** 设置列表纵向滚动位置（切换目录后回顶部 / 返回上级恢复位置） */
+const setScrollTop = (top: number): void => {
+  const value = Math.max(0, top)
+  if (isMobile.value) {
+    if (listRef.value) listRef.value.scrollTop = value
+    return
+  }
+  tableRef.value?.setScrollTop?.(value)
+}
+
+defineExpose({ tableRef, getScrollTop, setScrollTop })
 </script>
 
 <style scoped>

@@ -1,16 +1,29 @@
 <template>
   <div class="toolbar">
     <div class="toolbar-top">
-      <div ref="breadcrumbRef" class="breadcrumb">
-        <el-link class="breadcrumb-home" @click="$emit('navigate', -1)">
-          <el-icon><HomeFilled /></el-icon>
-        </el-link>
-        <template v-for="(part, index) in breadcrumbParts" :key="index">
-          <span class="separator">/</span>
-          <el-link @click="$emit('navigate', index)">
-            {{ part }}
+      <div class="breadcrumb-row">
+        <el-button
+          class="up-btn"
+          size="small"
+          :disabled="!canGoUp"
+          title="回到上一级"
+          aria-label="回到上一级"
+          @click="$emit('go-up')"
+        >
+          <el-icon><Back /></el-icon>
+          <span class="btn-label">上一级</span>
+        </el-button>
+        <div ref="breadcrumbRef" class="breadcrumb">
+          <el-link class="breadcrumb-home" @click="$emit('navigate', -1)">
+            <el-icon><HomeFilled /></el-icon>
           </el-link>
-        </template>
+          <template v-for="(part, index) in breadcrumbParts" :key="index">
+            <span class="separator">/</span>
+            <el-link @click="$emit('navigate', index)">
+              {{ part }}
+            </el-link>
+          </template>
+        </div>
       </div>
 
       <div class="actions">
@@ -265,6 +278,7 @@ import { useRouter } from 'vue-router'
 import {
   FolderAdd,
   Refresh,
+  Back,
   HomeFilled,
   ArrowUp,
   ArrowDown,
@@ -316,8 +330,10 @@ const props = withDefaults(
     matchCount: number
     /** 当前文件显示布局（list=信息列表，grid=超大图标） */
     viewMode?: FileViewMode
+    /** 是否可回到上一级（当前不在根目录） */
+    canGoUp?: boolean
   }>(),
-  { viewMode: 'list' }
+  { viewMode: 'list', canGoUp: false }
 )
 
 const visibleBulkActions = computed(() =>
@@ -328,6 +344,7 @@ const visibleBulkActions = computed(() =>
 
 const emit = defineEmits<{
   navigate: [index: number]
+  'go-up': []
   'sort-change': [sortBy: string]
   'toggle-sort': []
   'create-folder': []
@@ -406,10 +423,31 @@ defineExpose({ openSearchPopover })
   backdrop-filter: var(--app-blur);
 }
 
+.breadcrumb-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.up-btn {
+  flex-shrink: 0;
+  margin-left: 0;
+}
+
 .breadcrumb {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.breadcrumb::-webkit-scrollbar {
+  display: none;
 }
 
 .breadcrumb-home {
