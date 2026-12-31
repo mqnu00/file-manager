@@ -1,0 +1,1 @@
+import{j as i,t as r,f as s}from"./vue-C_niPEu3.js";const d=768;function t(e){return typeof window>"u"?!1:window.innerWidth<=e}function f(e=d){const o=s(t(e)),n=()=>{o.value=t(e)};return i(()=>{n(),window.addEventListener("resize",n)}),r(()=>{window.removeEventListener("resize",n)}),{isMobile:o}}export{f as u};
