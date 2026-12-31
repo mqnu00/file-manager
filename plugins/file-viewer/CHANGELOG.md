@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.3 (2026-12-31)
+
+### 🐛 Bug 修复
+
+- **Android WebView（如 Via）上查看页「← 返回」点击无效**：返回按钮从 `window.history.back()` 改为显式 `router.replace('/')`，由 HomeView 挂载时从 sessionStorage 恢复上次所在目录；不再依赖部分 WebView 里对 pushState 历史无效的原生后退
+
+### 🧪 测试
+
+- 新增 `viewer-page-shell.test.ts`：断言「返回」走 `router.replace('/')`；headless Chromium（Android Chrome / Via UA）验证点击返回回到主页并恢复原目录 `/sub`
+
 ## 0.1.2 (2026-09-04)
 
 ### 🐛 Bug 修复

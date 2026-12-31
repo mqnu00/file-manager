@@ -32,6 +32,17 @@ function basename(p: string): string {
 }
 
 /**
+ * 查看页「返回」：显式路由回主页。
+ *
+ * 不用 window.history.back()：部分 Android WebView（如 Via）里对 pushState 进入的
+ * 查看页调用 history.back() 没有反应；HomeView 挂载时会从 sessionStorage 恢复上次目录
+ * （离开主页时在 onBeforeUnmount 写入），因此返回后仍停留在原来所在的文件夹。
+ */
+export function goViewerHome(ctx: Pick<FrontendPluginContext, 'router'>): void {
+  void ctx.router.replace('/')
+}
+
+/**
  * 创建带查看器切换下拉的查看页外壳
  *
  * @param ctx  前端插件上下文（Vue/ElementPlus/router/stores 等）
@@ -117,7 +128,7 @@ export function createViewerPageShell(
         const header = h('div', { class: 'fv-shell-header' }, [
           h(ElButton as never, {
             text: true,
-            onClick: () => window.history.back(),
+            onClick: () => goViewerHome(ctx),
           }, () => '← 返回'),
           h('span', { class: 'fv-shell-name' }, file.value!.name),
           h(ElTag as never, {

@@ -190,7 +190,11 @@ function resolveViewerPage(ctx: FrontendPluginContext, component: unknown) {
         }
         return h('div', { style: { height: '100%', display: 'flex', flexDirection: 'column', padding: '16px 20px', boxSizing: 'border-box' } }, [
           h('div', { style: { display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' } }, [
-            h(ElButton as never, { text: true, onClick: () => window.history.back() }, () => '← 返回'),
+            h(
+              ElButton as never,
+              { text: true, onClick: () => void ctx.router.replace('/') },
+              () => '← 返回'
+            ),
             h('span', { style: { fontWeight: 600, color: 'var(--app-text-bright)' } }, file.value!.name),
             h('span', { style: { color: 'var(--app-text-dim)', fontSize: '12px', marginLeft: '8px' } }, file.value!.path),
           ]),
