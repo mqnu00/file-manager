@@ -111,12 +111,34 @@ const CSS = `
   display: flex; align-items: center; justify-content: center;
   padding: 8px calc(16px + env(safe-area-inset-right)) 48px calc(16px + env(safe-area-inset-left));
 }
+.fiv-lb-stage.is-zoomed { cursor: grab; }
+.fiv-lb-stage.is-zoomed:active { cursor: grabbing; }
 .fiv-lb-img {
   max-width: 100%; max-height: 100%; width: auto; height: auto;
   object-fit: contain; display: block;
   pointer-events: none;
   -webkit-user-drag: none;
+  transform-origin: center center;
+  will-change: transform;
   animation: fiv-lb-in 0.18s ease-out;
+}
+.fiv-lb-controls {
+  position: absolute; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom)); z-index: 3;
+  display: flex; align-items: center; gap: 2px; padding: 4px;
+  border: 1px solid rgb(255 255 255 / 16%); border-radius: 999px;
+  background: rgb(0 0 0 / 55%); transform: translateX(-50%);
+}
+.fiv-lb-ctl-btn {
+  min-width: 40px; height: 40px; padding: 0 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: 999px;
+  background: transparent; color: #fff;
+  font-family: inherit; font-size: 16px; line-height: 1; cursor: pointer;
+}
+.fiv-lb-ctl-btn:hover:not(:disabled) { background: rgb(255 255 255 / 14%); }
+.fiv-lb-ctl-btn:disabled { cursor: default; opacity: 0.35; }
+.fiv-lb-percent {
+  min-width: 64px; font-size: 13px; font-variant-numeric: tabular-nums;
 }
 .fiv-lb-message {
   flex: 1; min-height: 0; position: relative; z-index: 1;
@@ -161,12 +183,13 @@ const CSS = `
 .fiv-lb-hint-touch { display: none; }
 .fiv-lb-close:focus-visible,
 .fiv-lb-arrow:focus-visible,
-.fiv-lb-btn:focus-visible {
+.fiv-lb-btn:focus-visible,
+.fiv-lb-ctl-btn:focus-visible {
   outline: 2px solid #fff; outline-offset: 2px;
 }
 @keyframes fiv-lb-in {
-  from { opacity: 0; transform: scale(0.985); }
-  to { opacity: 1; transform: scale(1); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @keyframes fiv-spin {
   to { transform: rotate(360deg); }
@@ -189,6 +212,7 @@ const CSS = `
   .fiv-lb-name { font-size: 13px; }
   .fiv-lb-close { width: 36px; height: 36px; font-size: 16px; }
   .fiv-lb-stage { padding: 4px calc(4px + env(safe-area-inset-right)) 42px calc(4px + env(safe-area-inset-left)); }
+  .fiv-lb-controls { bottom: calc(36px + env(safe-area-inset-bottom)); }
   .fiv-lb-hint { font-size: 11px; padding: 4px 10px; }
 }
 

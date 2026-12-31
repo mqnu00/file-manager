@@ -13,7 +13,7 @@ import type {
   FileItem,
 } from '@mqn00/file-manager/plugin/frontend'
 import { injectStyles } from './styles'
-import { STYLE_ID } from './constants'
+import { STYLE_ID, ZOOM_STEP } from './constants'
 import type { ViewerVM } from './types'
 import { renderViewer } from './render/view'
 import { renderLightbox } from './render/lightbox'
@@ -68,7 +68,10 @@ function createImageViewer(ctx: FrontendPluginContext) {
       }
 
       const vm: ViewerVM = {
-        file: props.file,
+        // 用 getter 跟随 props.file：上一张/下一张只改写路由 query，组件实例复用
+        get file() {
+          return props.file
+        },
         source,
         view,
         nav: { images: nav.images, currentIndex: nav.currentIndex, canPrev: nav.canPrev, canNext: nav.canNext },
@@ -104,6 +107,23 @@ function createImageViewer(ctx: FrontendPluginContext) {
         ) {
           return
         }
+        if (lightbox.open.value) {
+          if (e.key === '+' || e.key === '=') {
+            e.preventDefault()
+            lightbox.zoomBy(ZOOM_STEP)
+            return
+          }
+          if (e.key === '-' || e.key === '_') {
+            e.preventDefault()
+            lightbox.zoomBy(-ZOOM_STEP)
+            return
+          }
+          if (e.key === '0') {
+            e.preventDefault()
+            lightbox.resetZoom()
+            return
+          }
+        }
         if (e.key === 'ArrowLeft') {
           e.preventDefault()
           nav.goPrev()
@@ -121,6 +141,7 @@ function createImageViewer(ctx: FrontendPluginContext) {
       })
       watch(() => props.file.path, () => {
         view.reset()
+        lightbox.resetZoom()
         void source.load()
         void nav.load()
       })

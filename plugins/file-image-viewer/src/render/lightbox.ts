@@ -5,6 +5,8 @@
 
 import type { FrontendPluginContext } from '@mqn00/file-manager/plugin/frontend'
 import type { ViewerVM } from '../types'
+import { ZOOM_STEP } from '../constants'
+import { LIGHTBOX_MAX_SCALE, LIGHTBOX_MIN_SCALE } from '../zoom'
 
 export function renderLightbox(ctx: FrontendPluginContext, vm: ViewerVM) {
   const { h, Teleport } = ctx.Vue
@@ -32,6 +34,8 @@ export function renderLightbox(ctx: FrontendPluginContext, vm: ViewerVM) {
     ),
   ])
 
+  const loaded = !vm.source.error.value && !!vm.source.token.value
+  const scale = lb.scale.value
   let body
   if (vm.source.error.value) {
     body = h('div', { class: 'fiv-lb-message' }, [
@@ -53,17 +57,77 @@ export function renderLightbox(ctx: FrontendPluginContext, vm: ViewerVM) {
       h('span', {}, '加载图片中…'),
     ])
   } else {
-    body = h('div', { class: 'fiv-lb-stage' }, [
-      h('img', {
-        key: vm.file.path,
-        class: 'fiv-lb-img',
-        src: api.streamUrl(vm.source.token.value),
-        alt: vm.file.name,
-        draggable: false,
-        onDragstart: (e: Event) => e.preventDefault(),
-      }),
-    ])
+    body = h(
+      'div',
+      {
+        ref: lb.setupStageRef,
+        class: ['fiv-lb-stage', scale > 1.0001 ? 'is-zoomed' : ''],
+      },
+      [
+        h('img', {
+          key: vm.file.path,
+          class: 'fiv-lb-img',
+          src: api.streamUrl(vm.source.token.value),
+          alt: vm.file.name,
+          draggable: false,
+          style: {
+            transform: `translate3d(${lb.offsetX.value}px, ${lb.offsetY.value}px, 0) scale(${scale})`,
+          },
+          onLoad: lb.onImageLoad,
+          onDragstart: (e: Event) => e.preventDefault(),
+        }),
+      ]
+    )
   }
+
+  const zoomControls = loaded
+    ? h(
+        'div',
+        {
+          class: 'fiv-lb-controls',
+          'data-fiv-ctl': '',
+          onClick: (e: MouseEvent) => e.stopPropagation(),
+        },
+        [
+          h(
+            'button',
+            {
+              class: 'fiv-lb-ctl-btn',
+              type: 'button',
+              title: '缩小 (-)',
+              'aria-label': '缩小',
+              disabled: scale <= LIGHTBOX_MIN_SCALE,
+              onClick: () => lb.zoomBy(-ZOOM_STEP),
+            },
+            '−'
+          ),
+          h(
+            'button',
+            {
+              class: 'fiv-lb-ctl-btn fiv-lb-percent',
+              type: 'button',
+              title: '重置缩放 (0)',
+              'aria-label': '重置缩放',
+              'data-fiv-lb-reset': '',
+              onClick: () => lb.resetZoom(),
+            },
+            `${lb.scalePercent.value}%`
+          ),
+          h(
+            'button',
+            {
+              class: 'fiv-lb-ctl-btn',
+              type: 'button',
+              title: '放大 (+)',
+              'aria-label': '放大',
+              disabled: scale >= LIGHTBOX_MAX_SCALE,
+              onClick: () => lb.zoomBy(ZOOM_STEP),
+            },
+            '＋'
+          ),
+        ]
+      )
+    : null
 
   const arrow = (dir: 'prev' | 'next', disabled: boolean, label: string) =>
     h(
@@ -86,13 +150,14 @@ export function renderLightbox(ctx: FrontendPluginContext, vm: ViewerVM) {
     )
 
   const hint = h('div', { class: 'fiv-lb-hint', 'aria-hidden': 'true' }, [
-    h('span', { class: 'fiv-lb-hint-desktop' }, '点击左右两侧或 ← → 切换 · Esc 退出'),
-    h('span', { class: 'fiv-lb-hint-touch' }, '左右滑动或点击两侧切换'),
+    h('span', { class: 'fiv-lb-hint-desktop' }, '滚轮缩放 · 点击两侧或 ← → 切换 · Esc 退出'),
+    h('span', { class: 'fiv-lb-hint-touch' }, '双指缩放 · 左右滑动或点击两侧切换'),
   ])
 
   const overlay = h(
     'div',
     {
+      ref: lb.setupOverlayRef,
       class: 'fiv-lightbox',
       role: 'dialog',
       'aria-modal': 'true',
@@ -104,6 +169,7 @@ export function renderLightbox(ctx: FrontendPluginContext, vm: ViewerVM) {
     [
       topbar,
       body,
+      zoomControls,
       arrow('prev', !vm.nav.canPrev.value, '上一张'),
       arrow('next', !vm.nav.canNext.value, '下一张'),
       hint,

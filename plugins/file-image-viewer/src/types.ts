@@ -46,11 +46,20 @@ export interface ViewerVM {
     canPrev: ComputedLike<boolean>
     canNext: ComputedLike<boolean>
   }
-  /** 全屏查看层（灯箱）与点击/滑动手势 */
+  /** 全屏查看层（灯箱）与点击/滑动/缩放手势 */
   lightbox: {
     open: RefLike<boolean>
+    scale: RefLike<number>
+    offsetX: RefLike<number>
+    offsetY: RefLike<number>
+    scalePercent: ComputedLike<number>
     openLightbox(): void
     closeLightbox(): void
+    resetZoom(): void
+    zoomBy(delta: number): void
+    onImageLoad(e: Event): void
+    setupStageRef(el: unknown): void
+    setupOverlayRef(el: unknown): void
     onStagePointerDown(e: PointerEvent): void
     onOverlayPointerDown(e: PointerEvent): void
   }
